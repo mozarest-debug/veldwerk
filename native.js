@@ -40,6 +40,8 @@
     o.projects = activeProjects().map(p => ({ id: p.id, nr: p.nr, name: p.name || "", code: woCode(p.id), indirect: !!p.indirect, locs: (p.locs || []).slice(-20).map(l => [l.lat, l.lng]) }))
       .sort((a, b) => lastUse(b.id).localeCompare(lastUse(a.id)) || a.nr.localeCompare(b.nr));
     o.runningPid = r ? r.pid : "";
+    o.dayMins = Math.round(segsOn(k).reduce((a, s) => a + segMins(s), 0));
+    o.dayAt = Date.now();
     return o;
   }
   let last = "";
@@ -75,6 +77,9 @@
       ops.sort((a, b) => (a.at || 0) - (b.at || 0));
       for (const op of ops) if (op.type === "pin") { applyPin(op); n++; }
       else if (op.type === "add") { applyAdd(op); n++; }
+      else if (op.type === "depart") { const rr = running(); if (rr) { const at = new Date(op.at).toISOString(); if (op.meas && !(P(rr.pid) || {}).indirect) S.meas.push({ id: uid("m"), name: genName(rr.pid, "M"), pids: [rr.pid], steps: { gemeten: at, export: null, verwerkt: null, verzonden: null, projectmap: null }, created: at }); stopRunning(at); S.travel = op.travel === false ? null : { since: at, fromPid: rr.pid }; n++; } }
+      else if (op.type === "switch") { const rr = running(); if (P(op.pid)) { const at = new Date(op.at).toISOString(); stopRunning(at); S.travel = null; startSeg(op.pid, at, "werk", rr && rr.lat ? { lat: rr.lat, lng: rr.lng } : null); n++; } }
+      else if (op.type === "stoptravel") { if (S.travel) { S.travel = null; n++; } }
       else if (op.type === "taskdone") { const t = T(op.id); if (t && !t.done) { t.done = true; t.doneAt = new Date(op.at || Date.now()).toISOString(); if (t.noteId && N(t.noteId)) N(t.noteId).actionDone = true; n++; } }
       if (n) { save(); render(); toast(n === 1 ? "Widget-actie verwerkt" : n + " widget-acties verwerkt"); }
     } catch (e) { }
@@ -100,8 +105,9 @@
     else if (a === "new:note") { noteSheet(newNote({ pids: r ? [r.pid] : [] })); }
   }
   try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => nativeSync()); } catch (e) { }
-  setInterval(() => { if (!document.hidden) nativeSync(); }, 60000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { doAction(); nativeSync(); } });
+  setInterval(() => { if (!document.hidden) applyOps().then(() => nativeSync()); }, 60000);
+  try { V.addListener("ops", () => applyOps().then(() => nativeSync())); } catch (e) { }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) doAction().then(() => nativeSync()); });
 
   // Exports: opslaan in Downloads/Veldwerk + delen via Android
   deliver = function (blob, name) {
@@ -128,8 +134,7 @@
     if (!window.VW_READY) { setTimeout(boot, 300); return; }
     if (!S.settings.mods) { S.settings.mods = { lm: true, kd: false }; _save(); }
     V.requestNotify().catch(() => { });
-    nativeSync();
-    doAction();
+    doAction().then(() => nativeSync());
   };
   boot();
 })();
