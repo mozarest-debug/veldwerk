@@ -542,16 +542,19 @@ function departSheet() {
   const onP = segsOn(k).filter(s => s.pid === r.pid);
   const tot = onP.reduce((a, s) => a + segMins(s), 0), reis = onP.filter(s => s.kind === "reis").reduce((a, s) => a + segMins(s), 0);
   const linkedToday = S.notes.filter(n => n.pids.includes(r.pid) && dkey(n.created) === k).length;
+  const ind = !!(P(r.pid) && P(r.pid).indirect);
+  const measToday = S.meas.filter(m => m.pids.includes(r.pid) && dkey(m.created) === k);
   openSheet(`<h3>Je verlaat ${esc(pnr(r.pid))}</h3>
     <p class="lead num">Vandaag hier ${dec(tot)} u${reis ? ` · incl. ${dec(reis)} reis` : ""}</p>
-    <div class="q">Meting verricht?</div>
-    <div class="seg" id="dMv"><button data-v="1" class="on">Ja</button><button data-v="0">Nee</button></div>
-    <div id="dMeas"></div>
-    <button class="btn dash block" id="dAdd" style="margin-top:10px">+ Nog een meting</button>
+    ${measToday.length ? `<div class="notice" style="margin-top:12px">Vandaag al vastgelegd: <b>${measToday.map(m => esc(m.name)).join(", ")}</b></div>` : ""}
+    <div class="${ind ? "hidden" : ""}"><div class="q">${measToday.length ? "Nog een meting verricht?" : "Meting verricht?"}</div>
+    <div class="seg" id="dMv"><button data-v="1">Ja</button><button data-v="0" class="on">Nee</button></div>
+    <div id="dMeas" class="hidden"></div>
+    <button class="btn dash block hidden" id="dAdd" style="margin-top:10px">+ Nog een meting</button></div>
     ${linkedToday ? `<div class="notice" style="margin-top:12px"><b>${linkedToday} notitie${linkedToday > 1 ? "s" : ""}</b> vandaag bij deze werkorder gemaakt.</div>` : ""}
     <button class="btn ghost block" id="dNote" style="margin-top:12px">${I.cam} Nog iets noteren of fotograferen</button>
     <div class="actions" style="flex-direction:column"><button class="btn" id="dGo">Vertrek naar volgend project</button><button class="btn ghost" id="dEnd">Einde werkdag (geen reistijd)</button></div>`, () => {
-    let did = true; const rows = [];
+    let did = false; const rows = [];
     const addRow = () => {
       const i = rows.length; rows.push(i);
       const div = document.createElement("div"); div.className = "card"; div.style.cssText = "margin:12px 0 0;padding:12px";
