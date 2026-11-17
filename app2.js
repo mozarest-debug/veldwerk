@@ -93,8 +93,8 @@ measNewSheet = function (pid) {
       <div class="q">Status</div><div class="seg" style="--n:3" id="mS"><button data-s="0">Gepland</button><button data-s="1" class="on">Gemeten</button><button data-s="2">Geëxporteerd</button></div>
     </div>
     <div id="mKD" class="${cat === "kd" ? "" : "hidden"}">
-      <label class="l">Onderzoek</label><div class="seg" style="--n:1"><button class="on">Verdichting · nucleair (proef 8)</button></div>
-      <div class="meta" style="margin-top:6px">Steekring (proef 6) en asfaltbegeleiding volgen in een volgende versie.</div>
+      <label class="l">Onderzoek</label><div id="mK" style="display:flex;flex-direction:column;gap:6px"><button class="btn ghost on" data-k="p8">Grond · Troxler (proef 8)</button><button class="btn ghost" data-k="sk">Grond · steekring</button><button class="btn ghost" data-k="asf">Asfalt · nucleair</button></div>
+      <div id="mLaag" class="hidden"><label class="l">Laag</label><div class="seg" style="--n:2" id="mLg">${ASFLAGEN.map((x, i) => `<button data-v="${x}" class="${i ? "" : "on"}">${x}</button>`).join("")}</div></div>
     </div>
     <div class="actions"><button class="btn ghost" data-act="close">Annuleer</button><button class="btn" id="mOk">Opslaan</button></div>`, () => {
     const setName = () => {
@@ -108,8 +108,14 @@ measNewSheet = function (pid) {
     $$("#mT button").forEach(b => b.onclick = () => { type = b.dataset.t; edited = false; $$("#mT button").forEach(x => x.classList.toggle("on", x === b)); setName(); });
     $$("#mS button").forEach(b => b.onclick = () => { st = +b.dataset.s; $$("#mS button").forEach(x => x.classList.toggle("on", x === b)); });
     $$("#mC button").forEach(b => b.onclick = () => { cat = b.dataset.c; $$("#mC button").forEach(x => x.classList.toggle("on", x === b)); $("#mLM").classList.toggle("hidden", cat !== "lm"); $("#mKD").classList.toggle("hidden", cat !== "kd"); });
+    let ond = "p8", laag = ASFLAGEN[0];
+    const mkPaint = () => $$("#mK button").forEach(x => { const on = x.dataset.k === ond; x.classList.toggle("on", on); x.style.borderColor = on ? "var(--accent)" : ""; x.style.color = on ? "var(--accent)" : ""; });
+    mkPaint();
+    $$("#mK button").forEach(b => b.onclick = () => { ond = b.dataset.k; mkPaint(); $("#mLaag").classList.toggle("hidden", ond !== "asf"); });
+    $$("#mLg button").forEach(b => b.onclick = () => { laag = b.dataset.v; $$("#mLg button").forEach(x => x.classList.toggle("on", x === b)); });
     $("#mOk").onclick = () => {
       const pv = $("#mP").value, at = nowISO();
+      if (cat === "kd" && ond !== "p8") { if (!pv) return toast("Kies een werkorder"); const m = kdNew(pv, ond, laag); closeSheet(); go("meting", { id: m.id }); setTimeout(() => kdHeaderSheet(m), 50); return; }
       if (cat === "kd") {
         if (!pv) return toast("Kies een werkorder");
         const prev = S.meas.filter(x => x.kind === "kd").sort((a, b) => b.created.localeCompare(a.created));
@@ -230,8 +236,8 @@ function rKD(m) {
     <div class="card"><h2>Gegevens voorblad <button class="mini" id="kdEd">Bewerk</button></h2>
       <div class="meta" style="line-height:1.6;color:var(--ink)">${esc(k.opdrachtgever || "–")}${k.tav ? " · t.a.v. " + esc(k.tav) : ""}<br><b>${esc(k.project || "–")}</b> · ${esc(k.locatie || "meetlocatie?")}<br>Projectnr. klant ${esc(k.klantnr || "–")} · ${k.datum ? dShort(k.datum) : ""} · ${esc(k.materiaal)}<br>Eisen: per punt ≥ ${esc(k.eisInd)}% · gemiddeld ≥ ${esc(k.eisGem)}%</div></div>
     <div class="sec">Meetpunten · ${pts.length}${pts.length ? ` · gem. ρn ${avg} kg/m³` : ""}</div>
-    <div class="card" style="padding:6px 14px"><table class="st"><thead><tr><th>#</th><th>Vak</th><th class="r">Diepte</th><th class="r">ρn</th><th>Monster</th><th class="r">Foto</th></tr></thead><tbody>
-      ${pts.map((p, i) => `<tr class="click" data-kp="${i}"><td><b>${p.nr}</b></td><td>${esc(p.vak)}</td><td class="r num">${esc(p.diepte)}</td><td class="r num"><b>${esc(p.rhon)}</b></td><td>${p.monster ? `<span class="pill mid">${esc(p.monster)} · ${esc(p.voor)}</span>` : ""}</td><td class="r">${p.photos.length || ""}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Nog geen meetpunten.</td></tr>`}
+    <div class="card" style="padding:6px 14px"><table class="st"><thead><tr><th>#</th><th>Vak</th><th class="r">Diepte</th><th class="r">ρn</th><th class="r">VG</th><th>Monster</th><th class="r">Foto</th></tr></thead><tbody>
+      ${pts.map((p, i) => `<tr class="click" data-kp="${i}"><td><b>${p.nr}</b></td><td>${esc(p.vak)}</td><td class="r num">${esc(p.diepte)}</td><td class="r num"><b>${esc(p.rhon)}</b></td><td class="r num">${p8VG(k, p)}</td><td>${p.monster ? `<span class="pill mid">${esc(p.monster)} · ${esc(p.voor)}</span>` : ""}</td><td class="r">${p.photos.length || ""}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Nog geen meetpunten.</td></tr>`}
     </tbody></table></div>
     <button class="btn block" id="kdAdd" style="margin-bottom:12px">+ Meetpunt</button>
     ${mons.length ? `<div class="notice"><b>Naar het lab:</b> ${mons.map(p => esc(p.monster) + " (" + esc(p.voor) + ", punt " + p.nr + ")").join(", ")}</div>` : ""}
@@ -275,6 +281,12 @@ function kdPointSheet(m, idx) {
       <div class="meta num" id="kGps" style="margin:4px 0 8px">${typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)} ±${Math.round(p.acc || 0)} m` : gpsTried ? "Geen GPS-positie" : "GPS zoeken…"} <button class="mini" id="kG" style="margin-left:6px">Opnieuw</button></div>
       <div class="pair"><div><label class="l" for="pV">Meetvak</label><input type="text" id="pV" value="${esc(p.vak)}"></div><div><label class="l" for="pD">Diepte meting (cm)</label><input type="number" id="pD" value="${esc(p.diepte)}" inputmode="decimal"></div></div>
       <label class="l" for="pR">Natte dichtheid in situ ρn (kg/m³)</label><input type="number" id="pR" value="${esc(p.rhon)}" inputmode="numeric" style="font-size:22px;font-weight:800;border:2px solid var(--accent)">
+      <label class="l" for="pVt">Vochtgehalte Troxler (%)</label><input type="number" id="pVt" value="${esc(p.vochtT || "")}" inputmode="decimal" placeholder="van het scherm, voorlopig">
+      <details style="margin-top:10px" ${p.wNat || p.ref ? "open" : ""}><summary class="l" style="cursor:pointer">Lab: gewichten en referentiedichtheid</summary>
+        <div class="pair"><div><label class="l" for="pWb">Gewicht bak (g)</label><input type="number" id="pWb" value="${esc(p.wBak || "")}" inputmode="decimal"></div><div><label class="l" for="pRef">MPD/EPD (kg/m³)</label><input type="number" id="pRef" value="${esc(p.ref || "")}" inputmode="numeric" placeholder="${esc(k.mpd || "")}"></div></div>
+        <div class="pair"><div><label class="l" for="pWn">Nat met bak (g)</label><input type="number" id="pWn" value="${esc(p.wNat || "")}" inputmode="decimal"></div><div><label class="l" for="pWd">Droog met bak (g)</label><input type="number" id="pWd" value="${esc(p.wDroog || "")}" inputmode="decimal"></div></div>
+        <div class="meta" id="pCalc" style="margin-top:8px"></div>
+      </details>
       <label class="l">Monster genomen voor het lab?</label><div class="seg" id="pM"><button data-v="1" class="${p.monster ? "on" : ""}">Ja</button><button data-v="0" class="${p.monster ? "" : "on"}">Nee</button></div>
       <div id="pMon" class="${p.monster ? "" : "hidden"}"><div class="pair"><div><label class="l" for="pMn">Monsternummer</label><input type="text" id="pMn" value="${esc(p.monster || p.nr + "a")}"></div>
         <div><label class="l">Voor</label><div class="seg" style="--n:3" id="pVo">${["MPD", "EPD", "vocht"].map(x => `<button data-v="${x}" class="${p.voor === x ? "on" : ""}">${x}</button>`).join("")}</div></div></div></div>
@@ -285,7 +297,9 @@ function kdPointSheet(m, idx) {
       <div class="actions">${isNew ? `<button class="btn ghost" id="pX">Annuleer</button>` : `<button class="btn danger" id="pDel">Verwijder</button>`}<button class="btn" id="pOk">Opslaan</button></div>
       ${isNew ? `<button class="btn ghost block" id="pNext" style="margin-top:8px">Opslaan + volgend punt</button>` : ""}`, () => {
       fillThumbs(sheet);
-      const keep = () => { p.vak = $("#pV").value.trim(); p.diepte = $("#pD").value; p.rhon = $("#pR").value; p.opm = $("#pO").value; if (p.monster !== "") p.monster = $("#pMn") ? $("#pMn").value.trim() : p.monster; };
+      const calc = () => { const q = Object.assign({}, p, { rhon: $("#pR").value, vochtT: $("#pVt").value, wBak: $("#pWb").value, wNat: $("#pWn").value, wDroog: $("#pWd").value, ref: $("#pRef").value }); $("#pCalc").innerHTML = p8Line(k, q); };
+      ["#pR", "#pVt", "#pWb", "#pWn", "#pWd", "#pRef"].forEach(id => $(id).addEventListener("input", calc)); calc();
+      const keep = () => { p.vak = $("#pV").value.trim(); p.diepte = $("#pD").value; p.rhon = $("#pR").value; p.opm = $("#pO").value; p.vochtT = $("#pVt").value; p.wBak = $("#pWb").value; p.wNat = $("#pWn").value; p.wDroog = $("#pWd").value; p.ref = $("#pRef").value ? String(Math.round(+$("#pRef").value)) : ""; if (p.monster !== "") p.monster = $("#pMn") ? $("#pMn").value.trim() : p.monster; };
       $$("#pM button").forEach(b => b.onclick = () => { keep(); const on = b.dataset.v === "1"; p.monster = on ? ($("#pMn").value.trim() || p.nr + "a") : ""; $$("#pM button").forEach(x => x.classList.toggle("on", x === b)); $("#pMon").classList.toggle("hidden", !on); });
       $$("#pVo button").forEach(b => b.onclick = () => { p.voor = b.dataset.v; $$("#pVo button").forEach(x => x.classList.toggle("on", x === b)); });
       const gps = async () => { gpsTried = true; try { const pos = await getPos({ maximumAge: 0 }); Object.assign(p, { lat: pos.lat, lng: pos.lng, acc: pos.acc }); } catch (e) { } const g = $("#kGps"); if (g) g.firstChild.textContent = typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)} ±${Math.round(p.acc || 0)} m ` : "Geen GPS-positie "; };
