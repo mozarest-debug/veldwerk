@@ -223,7 +223,7 @@ settingsSheet = async function () {
       toast("Sjabloon ingeladen"); settingsSheet();
     } catch (err) { toast("Geen geldig sjabloon: " + err.message); }
   };
-  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.1";
+  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.5";
 };
 
 /* =================== KWALITEITSDIENST =================== */
