@@ -331,78 +331,178 @@ setCellXml = function (xml, ref, val) {
   return _setCellXml(xml, ref, val);
 };
 
+/* ---------- Export: keuze hoe ---------- */
+const KD_SHEETS = {
+  base: ["Voorblad"],
+  grond: ["Schets", "Foto's", "Foto's  (2)", "Foto's (2)"],
+  p8: ["MPD-Inv 1", "MPD-Tab 1", "MPD-Inv 2", "MPD-Tab 2", "MPD-Inv 3", "MPD-Tab 3", "MPD-Inv 4", "MPD-Tab 4", "Invoer proef 8", "proef 8", "Invoer proef 8 (2)", "proef 8 (2)", "Invoer proef 8 (3)", "proef 8 (3)", "Invoer proef 8 (4)", "proef 8 (4)", "EPD - Invoer 1", "EPD - Invoer 2", "EPD - Invoer 3", "EPD - Invoer 4", "EPD-Tabel"],
+  sk: ["MPD-Inv 1", "MPD-Tab 1", "MPD-Inv 2", "MPD-Tab 2", "MPD-Inv 3", "MPD-Tab 3", "MPD-Inv 4", "MPD-Tab 4", "Invoer SK1", "Rapportage SK1"],
+  asf: ["Asfaltrapportage", "Asfaltrapportage (2)", "Asfaltrapportage (3)", "Asfaltrapportage (4)", "Asfalt-Foto's"]
+};
+const TYPENAAM = { p8: "Troxler (proef 8)", sk: "steekring", asf: "asfalt" };
 kdExport = async function (m) {
   const k = m.kd, t = kdType(m);
   let tpl = null; try { tpl = await DB.get("kdTemplate"); } catch (e) { }
   if (!tpl) return openSheet(`<h3>Sjabloon ontbreekt</h3><p class="lead">Laad eerst het Excel-sjabloon in via Instellingen → Kwaliteitsdienst.</p><div class="actions"><button class="btn ghost" data-act="close">Sluit</button><button class="btn" data-act="settings">Naar instellingen</button></div>`);
   if (!k.points.length) return toast("Nog geen meetpunten");
+  const pid = m.pids[0];
+  const all = S.meas.filter(x => x.kind === "kd" && x.pids.includes(pid) && (x.kd.points || []).length);
+  const types = [...new Set(all.map(kdType))];
+  let mode = S.settings.kdExportMode || "deel";
+  if (mode === "werk" && types.length < 2) mode = "deel";
+  const opt = (v, title, sub) => `<label class="check card" style="margin:0 0 8px;align-items:flex-start;cursor:pointer"><input type="radio" name="xm" value="${v}" ${mode === v ? "checked" : ""} style="margin-top:3px"><span><b>${title}</b><br><span class="meta">${sub}</span></span></label>`;
+  openSheet(`<h3>Exporteren naar Excel</h3><p class="lead">${esc(m.name)}</p>
+    ${opt("deel", "Alleen de bladen van " + TYPENAAM[t], t === "asf" ? "Voorblad en de asfaltbladen. Kleiner en overzichtelijk." : t === "sk" ? "Voorblad, MPD, Invoer en Rapportage SK1, schets en foto's." : "Voorblad, MPD, proef 8, EPD, schets en foto's.")}
+    ${opt("vol", "Volledig sjabloon", "Alle bladen, alleen die van " + TYPENAAM[t] + " ingevuld.")}
+    ${types.length > 1 ? opt("werk", "Alles van " + esc(pnr(pid)) + " in één rapport", "Samen met de andere KD-metingen op deze werkorder: " + types.map(x => TYPENAAM[x]).join(", ") + ".") : ""}
+    <div class="meta" style="margin:2px 0 6px">De keuze wordt onthouden voor de volgende keer.</div>
+    <div class="actions"><button class="btn ghost" data-act="close">Annuleer</button><button class="btn" id="xGo">Exporteer</button></div>`, () => {
+    $("#xGo").onclick = () => {
+      const v = (document.querySelector('#sheet input[name=xm]:checked') || {}).value || "deel";
+      S.settings.kdExportMode = v; save(); closeSheet();
+      kdBuild(m, v, tpl, all);
+    };
+  });
+};
+
+function kdFill(m, put, has, warn) {
+  const k = m.kd, t = kdType(m), ref = k.points || [];
+  if (t === "p8") {
+    const p8 = ["Invoer proef 8", "Invoer proef 8 (2)", "Invoer proef 8 (3)", "Invoer proef 8 (4)"].filter(has), cols = "BCDEFGHIJK";
+    ref.forEach((p, i) => {
+      const sh = p8[Math.floor(i / 10)], c = cols[i % 10];
+      if (!sh) { warn.push(`punt ${p.nr} past niet in het sjabloon`); return; }
+      put(sh, c + "6", p.vak); put(sh, c + "9", numOr(p.diepte)); put(sh, c + "10", numOr(p.rhon));
+      const r = nv(p.ref) ?? nv(k.mpd); if (r) put(sh, c + "15", Math.round(r));
+      const b = nv(p.wBak), wn = nv(p.wNat), wd = nv(p.wDroog);
+      if (b !== null && wn !== null && wd !== null) { put(sh, c + "27", wn); put(sh, c + "28", wd); put(sh, c + "29", b); }
+      else if (nv(p.vochtT) !== null) put(sh, c + "11", nv(p.vochtT));
+    });
+    const mpd = ref.filter(p => p.monster && p.voor === "MPD"), epd = ref.filter(p => p.monster && p.voor === "EPD");
+    mpd.slice(0, 4).forEach((p, i) => { put(`MPD-Inv ${i + 1}`, "I17", p.monster); put(`MPD-Inv ${i + 1}`, "E17", k.materiaal); });
+    epd.slice(0, 4).forEach((p, i) => { put(`EPD - Invoer ${i + 1}`, "F3", p.monster); put(`EPD - Invoer ${i + 1}`, "C5", k.materiaal); });
+    put("Schets", "C18", k.materiaal);
+    return { B23: mpd.length > 0, B24: epd.length > 0 };
+  }
+  if (t === "sk") {
+    const sh = "Invoer SK1";
+    if (!has(sh)) throw new Error("het sjabloon heeft geen blad 'Invoer SK1'. Laad het nieuwe sjabloon in via Instellingen.");
+    put(sh, "E15", k.materiaal); put(sh, "E23", k.ring); put(sh, "E24", nv(k.rings[k.ring])); put(sh, "F24", "cm³");
+    put(sh, "E48", nv(k.eisInd)); put(sh, "E49", nv(k.eisGem));
+    put(sh, "E45", { f: 'IFERROR(AVERAGEIF(L30:L39,">0"),"")' });
+    for (let i = 0; i < 10; i++) {
+      const r = 30 + i, p = ref[i];
+      if (p && nv(p.droog) === null) warn.push(`steekring punt ${p.nr} zonder droog gewicht is niet opgenomen`);
+      if (!p || nv(p.droog) === null) { ["D", "E", "F", "N"].forEach(c => put(sh, c + r, "")); continue; }
+      put(sh, "D" + r, nv(p.pan) ?? ""); put(sh, "E" + r, nv(p.nat) ?? ""); put(sh, "F" + r, nv(p.droog) ?? "");
+      const mp = nv(p.mpd) ?? nv(k.mpd); if (mp) put(sh, "K" + r, Math.round(mp));
+      put(sh, "N" + r, nv(p.diepte) ?? "");
+    }
+    if (ref.length > 10) warn.push("alleen de eerste 10 steekringpunten passen in het sjabloon");
+    put("Schets", "C18", k.materiaal);
+    return { B25: true };
+  }
+  const shs = ["Asfaltrapportage", "Asfaltrapportage (2)", "Asfaltrapportage (3)", "Asfaltrapportage (4)"].filter(has);
+  if (!shs.length) throw new Error("het sjabloon heeft geen blad 'Asfaltrapportage'. Laad het nieuwe sjabloon in via Instellingen.");
+  const need = Math.max(1, Math.ceil(ref.length / 20));
+  if (need > shs.length) warn.push(`${ref.length - shs.length * 20} asfaltmeting(en) passen niet (max ${shs.length * 20})`);
+  const wn = m.pids[0] ? pnr(m.pids[0]) : "";
+  shs.slice(0, need).forEach((sh, si) => {
+    put(sh, "D15", wn); put(sh, "D19", k.laborant);
+    put(sh, "P15", k.mengsel); put(sh, "P16", k.mengselnr); put(sh, "P17", k.installatie); put(sh, "P18", k.onderliggend); put(sh, "P19", k.laag); put(sh, "P20", k.laagdikte);
+    put(sh, "E23", nv(k.ref) ?? ""); put(sh, "E24", nv(k.refMengsel) ?? ""); put(sh, "E25", nv(k.vmin) ?? ""); put(sh, "E26", nv(k.vmax) ?? "");
+    ONDERLAAG_Q.forEach((q, i) => put(sh, "M" + (23 + i), k.checks["o" + i] || ""));
+    ASFALT_Q.forEach((q, i) => put(sh, "P" + (29 + i), k.checks["a" + i] || ""));
+    put(sh, "L42", k.weer.alg); put(sh, "L43", k.weer.temp); put(sh, "L44", k.weer.wind);
+    put(sh, "L47", k.asfTemp.tijd ? k.asfTemp.tijd + " uur" : ""); put(sh, "L48", k.asfTemp.temp); put(sh, "M49", k.asfTemp.gelijk);
+    put(sh, "L52", k.machines.afwerk); put(sh, "L53", k.machines.wals1); put(sh, "N52", k.machines.wals2); put(sh, "N53", k.machines.wals3); put(sh, "N54", k.machines.voldoende);
+    if (si === 0) put(sh, "A58", k.opm || "");
+    for (let i = 0; i < 20; i++) { const p = ref[si * 20 + i]; put(sh, "D" + (34 + i), p ? nv(p.d) : ""); }
+  });
+  return { B26: true, _asfSheets: shs.slice(need) };
+}
+
+/* Bladen uit een uitgepakt xlsx weghalen, met alles wat ernaar verwijst */
+function dropSheets(files, sheets, drop) {
+  if (!drop.length) return files;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const get = n => { const f = files.find(x => x.name === n); return f ? dec.decode(f.data) : null; };
+  const set = (n, s) => { const f = files.find(x => x.name === n); if (f) f.data = enc.encode(s); };
+  const dropPaths = new Set(drop.map(s => s.path)), dropNames = new Set(drop.map(s => s.name));
+  const relsOf = p => p.replace(/([^/]+)$/, "_rels/$1.rels");
+  // onderdelen die alleen door weggehaalde bladen gebruikt worden (tekeningen, opmerkingen)
+  const used = new Map();
+  for (const s of sheets) {
+    const r = get(relsOf(s.path)); if (!r) continue;
+    for (const m of r.matchAll(/Target="([^"]+)"/g)) {
+      if (/^https?:/.test(m[1])) continue;
+      const full = new URL(m[1], "http://x/" + s.path).pathname.slice(1);
+      if (!used.has(full)) used.set(full, new Set()); used.get(full).add(s.path);
+    }
+  }
+  const gone = new Set([...dropPaths, ...[...dropPaths].map(relsOf)]);
+  for (const [part, by] of used) if ([...by].every(p => dropPaths.has(p)) && !/media\//.test(part)) { gone.add(part); gone.add(relsOf(part)); }
+  // workbook.xml
+  let wb = get("xl/workbook.xml");
+  const list = [...wb.matchAll(/<sheet\b[^>]*\/>/g)].map(m => m[0]);
+  const names = list.map(x => unXml((x.match(/name="([^"]*)"/) || [])[1] || ""));
+  const keepIdx = []; names.forEach((n, i) => { if (!dropNames.has(n)) keepIdx.push(i); });
+  const newIdx = new Map(keepIdx.map((o, i) => [o, i]));
+  const ridsGone = list.filter((x, i) => dropNames.has(names[i])).map(x => (x.match(/r:id="([^"]+)"/) || [])[1]);
+  list.forEach((x, i) => { if (dropNames.has(names[i])) wb = wb.replace(x, ""); });
+  wb = wb.replace(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g, (a, attrs, body) => {
+    const lm = attrs.match(/localSheetId="(\d+)"/);
+    if (lm) { const o = +lm[1]; if (!newIdx.has(o)) return ""; attrs = attrs.replace(/localSheetId="\d+"/, `localSheetId="${newIdx.get(o)}"`); }
+    for (const n of dropNames) if (body.includes(n.replace(/'/g, "''").replace(/&/g, "&amp;"))) return "";
+    return `<definedName${attrs}>${body}</definedName>`;
+  });
+  wb = wb.replace(/activeTab="\d+"/, 'activeTab="0"').replace(/firstSheet="\d+"/, 'firstSheet="0"');
+  set("xl/workbook.xml", wb);
+  let rels = get("xl/_rels/workbook.xml.rels");
+  for (const id of ridsGone) rels = rels.replace(new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*/>`), "");
+  set("xl/_rels/workbook.xml.rels", rels);
+  let ct = get("[Content_Types].xml");
+  for (const g of gone) ct = ct.replace(new RegExp(`<Override\\b[^>]*PartName="/${g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*/>`), "");
+  set("[Content_Types].xml", ct);
+  return files.filter(f => !gone.has(f.name));
+}
+
+async function kdBuild(m, mode, tpl, all) {
+  const k = m.kd, t = kdType(m);
   toast("Excel maken…");
   try {
-    const files = await unzipXlsx(tpl), sheets = sheetMap(files);
+    const files0 = await unzipXlsx(tpl), sheets = sheetMap(files0);
     const has = n => sheets.some(s => s.name.trim() === n.trim());
-    const edits = {};
+    const edits = {}, warn = [];
     const put = (sheetName, ref, val) => { const sh = sheets.find(s => s.name.trim() === sheetName.trim()); if (!sh) return false; (edits[sh.path] = edits[sh.path] || []).push([ref, val]); return true; };
-    const warn = [];
-    // voorblad
+    // welke metingen
+    let list = [m];
+    if (mode === "werk") {
+      const byType = {};
+      all.slice().sort((a, b) => b.created.localeCompare(a.created)).forEach(x => { const tt = kdType(x); (byType[tt] = byType[tt] || []).push(x); });
+      list = Object.values(byType).map(arr => arr.includes(m) ? m : arr[0]);
+      for (const [tt, arr] of Object.entries(byType)) if (arr.length > 1) warn.push(`${arr.length} ${TYPENAAM[tt]}-metingen: alleen ${arr.includes(m) ? "deze" : "de nieuwste"} past in één rapport`);
+    }
+    // voorblad uit de gekozen meting
     put("Voorblad", "D6", k.opdrachtgever); put("Voorblad", "D7", k.tav); put("Voorblad", "B14", k.project); put("Voorblad", "B15", k.locatie);
     if (k.kwnr) put("Voorblad", "B17", k.kwnr);
     put("Voorblad", "B18", k.klantnr); if (k.datum) put("Voorblad", "B20", excelDate(k.datum));
     put("Voorblad", "B19", excelDate(dkey(new Date())));
-    if (m.steps.labklaar) put("Voorblad", "B21", excelDate(dkey(new Date(m.steps.labklaar))));
-    const ref = (k.points || []);
-    if (t === "p8") {
-      const p8 = ["Invoer proef 8", "Invoer proef 8 (2)", "Invoer proef 8 (3)"], cols = "BCDEFGHIJK";
-      ref.forEach((p, i) => {
-        const sh = p8[Math.floor(i / 10)], c = cols[i % 10];
-        if (!sh || !has(sh)) { warn.push(`punt ${p.nr} past niet in het sjabloon`); return; }
-        put(sh, c + "6", p.vak); put(sh, c + "9", numOr(p.diepte)); put(sh, c + "10", numOr(p.rhon));
-        const r = nv(p.ref) ?? nv(k.mpd); if (r) put(sh, c + "15", Math.round(r));
-        const b = nv(p.wBak), wn = nv(p.wNat), wd = nv(p.wDroog);
-        if (b !== null && wn !== null && wd !== null) { put(sh, c + "27", wn); put(sh, c + "28", wd); put(sh, c + "29", b); }
-        else if (nv(p.vochtT) !== null) put(sh, c + "11", nv(p.vochtT));
-      });
-      const mpd = ref.filter(p => p.monster && p.voor === "MPD"), epd = ref.filter(p => p.monster && p.voor === "EPD");
-      mpd.slice(0, 4).forEach((p, i) => { put(`MPD-Inv ${i + 1}`, "I17", p.monster); put(`MPD-Inv ${i + 1}`, "E17", k.materiaal); });
-      epd.slice(0, 4).forEach((p, i) => { put(`EPD - Invoer ${i + 1}`, "F3", p.monster); put(`EPD - Invoer ${i + 1}`, "C5", k.materiaal); });
-      put("Voorblad", "B23", mpd.length ? "x" : ""); put("Voorblad", "B24", epd.length ? "x" : ""); put("Voorblad", "B25", ""); put("Voorblad", "B26", "");
-    }
-    if (t === "sk") {
-      const sh = "Invoer SK1";
-      if (!has(sh)) throw new Error("het sjabloon heeft geen blad 'Invoer SK1'. Laad het nieuwe sjabloon in via Instellingen.");
-      const vol = nv(k.rings[k.ring]);
-      put(sh, "E15", k.materiaal); put(sh, "E23", k.ring); put(sh, "E24", vol); put(sh, "F24", "cm³");
-      put(sh, "E48", nv(k.eisInd)); put(sh, "E49", nv(k.eisGem));
-      put(sh, "E45", { f: 'IFERROR(AVERAGEIF(L30:L39,">0"),"")' });
-      for (let i = 0; i < 10; i++) {
-        const r = 30 + i, p = ref[i];
-        if (p && nv(p.droog) === null) warn.push(`punt ${p.nr} zonder droog gewicht is niet opgenomen`);
-        if (!p || nv(p.droog) === null) { ["D", "E", "F", "N"].forEach(c => put(sh, c + r, "")); continue; }
-        put(sh, "D" + r, nv(p.pan) ?? ""); put(sh, "E" + r, nv(p.nat) ?? ""); put(sh, "F" + r, nv(p.droog) ?? "");
-        const mp = nv(p.mpd) ?? nv(k.mpd); if (mp) put(sh, "K" + r, Math.round(mp));
-        put(sh, "N" + r, nv(p.diepte) ?? "");
-      }
-      if (ref.length > 10) warn.push("alleen de eerste 10 punten passen in het sjabloon");
-      put("Voorblad", "B23", ""); put("Voorblad", "B24", ""); put("Voorblad", "B25", "x"); put("Voorblad", "B26", "");
-    }
-    if (t === "asf") {
-      const shs = ["Asfaltrapportage", "Asfaltrapportage (2)", "Asfaltrapportage (3)", "Asfaltrapportage (4)"].filter(has);
-      if (!shs.length) throw new Error("het sjabloon heeft geen blad 'Asfaltrapportage'. Laad het nieuwe sjabloon in via Instellingen.");
-      const need = Math.max(1, Math.ceil(ref.length / 20));
-      if (need > shs.length) warn.push(`${ref.length - shs.length * 20} meting(en) passen niet (max ${shs.length * 20})`);
-      const wn = m.pids[0] ? pnr(m.pids[0]) : "";
-      shs.slice(0, need).forEach((sh, si) => {
-        put(sh, "D15", wn); put(sh, "D19", k.laborant);
-        put(sh, "P15", k.mengsel); put(sh, "P16", k.mengselnr); put(sh, "P17", k.installatie); put(sh, "P18", k.onderliggend); put(sh, "P19", k.laag); put(sh, "P20", k.laagdikte);
-        put(sh, "E23", nv(k.ref) ?? ""); put(sh, "E24", nv(k.refMengsel) ?? ""); put(sh, "E25", nv(k.vmin) ?? ""); put(sh, "E26", nv(k.vmax) ?? "");
-        ONDERLAAG_Q.forEach((q, i) => put(sh, "M" + (23 + i), k.checks["o" + i] || ""));
-        ASFALT_Q.forEach((q, i) => put(sh, "P" + (29 + i), k.checks["a" + i] || ""));
-        put(sh, "L42", k.weer.alg); put(sh, "L43", k.weer.temp); put(sh, "L44", k.weer.wind);
-        put(sh, "L47", k.asfTemp.tijd ? k.asfTemp.tijd + " uur" : ""); put(sh, "L48", k.asfTemp.temp); put(sh, "M49", k.asfTemp.gelijk);
-        put(sh, "L52", k.machines.afwerk); put(sh, "L53", k.machines.wals1); put(sh, "N52", k.machines.wals2); put(sh, "N53", k.machines.wals3); put(sh, "N54", k.machines.voldoende);
-        if (si === 0) put(sh, "A58", k.opm || "");
-        for (let i = 0; i < 20; i++) { const p = ref[si * 20 + i]; put(sh, "D" + (34 + i), p ? nv(p.d) : ""); }
-      });
-      put("Voorblad", "B23", ""); put("Voorblad", "B24", ""); put("Voorblad", "B25", ""); put("Voorblad", "B26", "x");
+    const lab = list.map(x => x.steps.labklaar).filter(Boolean).sort().pop(); if (lab) put("Voorblad", "B21", excelDate(dkey(new Date(lab))));
+    const marks = {}; let spareAsf = [];
+    for (const x of list) { const r = kdFill(x, put, has, warn); Object.assign(marks, r); if (r._asfSheets) spareAsf = r._asfSheets; }
+    ["B23", "B24", "B25", "B26"].forEach(c => put("Voorblad", c, marks[c] ? "x" : ""));
+    // bladen bewaren
+    let files = files0;
+    if (mode !== "vol") {
+      const tset = new Set(list.map(kdType));
+      const keep = new Set(KD_SHEETS.base);
+      if (tset.has("p8") || tset.has("sk")) KD_SHEETS.grond.forEach(n => keep.add(n));
+      tset.forEach(tt => KD_SHEETS[tt].forEach(n => keep.add(n)));
+      spareAsf.forEach(n => keep.delete(n));
+      const drop = sheets.filter(s => !keep.has(s.name.trim()));
+      if (drop.length >= sheets.length) throw new Error("geen bladen over om te exporteren");
+      files = dropSheets(files0, sheets, drop);
     }
     // schrijven; calcChain weg zodat Excel alles opnieuw berekent zonder herstelmelding
     const enc = new TextEncoder(), dec = new TextDecoder();
@@ -420,23 +520,24 @@ kdExport = async function (m) {
     const xz = new VWLib.Zip(); out.forEach(f => xz.add(f.name, f.data));
     const xblob = await xz.blob("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     const d = k.datum ? k.datum.split("-").reverse().join("-") : "";
-    const soort = t === "sk" ? "Steekring" : t === "asf" ? "Asfalt_" + k.laag : "Verdichting";
+    const soort = mode === "werk" ? "Rapportage" : t === "sk" ? "Steekring" : t === "asf" ? "Asfalt_" + k.laag : "Verdichting";
     const base = fnSafe(`${k.kwnr || k.klantnr}_${soort}_${k.locatie}_${d}`).replace(/\s+/g, "_");
-    const allPh = t === "p8" ? ref.flatMap(p => p.photos || []) : [];
+    const p8s = list.filter(x => kdType(x) === "p8");
+    const allPh = p8s.flatMap(x => x.kd.points.flatMap(p => p.photos || []));
     if (!allPh.length) deliver(xblob, base + ".xlsx");
     else {
       const z = new VWLib.Zip(); z.add(base + ".xlsx", xblob);
       const csv = [["punt", "vak", "diepte_cm", "rho_n", "vocht_troxler", "monster", "voor", "lat", "lon", "nauwkeurigheid_m", "opmerking"].join(";")];
-      for (const p of ref) {
-        csv.push([p.nr, p.vak, p.diepte, p.rhon, p.vochtT || "", p.monster, p.monster ? p.voor : "", p.lat ?? "", p.lng ?? "", p.acc ? Math.round(p.acc) : "", p.opm].map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";"));
+      for (const x of p8s) for (const p of x.kd.points) {
+        csv.push([p.nr, p.vak, p.diepte, p.rhon, p.vochtT || "", p.monster, p.monster ? p.voor : "", p.lat ?? "", p.lng ?? "", p.acc ? Math.round(p.acc) : "", p.opm].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
         let j = 0;
-        for (const id of p.photos) { const ph = await DB.photoGet(id); if (!ph) continue; j++; z.add(`Fotos/Punt_${pad(p.nr)}${p.photos.length > 1 ? "_" + j : ""}.jpg`, await photoWithGps(ph), new Date(ph.taken)); }
+        for (const id of p.photos || []) { const ph = await DB.photoGet(id); if (!ph) continue; j++; z.add(`Fotos/Punt_${pad(p.nr)}${p.photos.length > 1 ? "_" + j : ""}.jpg`, await photoWithGps(ph), new Date(ph.taken)); }
       }
-      z.add("Meetpunten.csv", "﻿" + csv.join("\r\n"));
+      z.add("Meetpunten.csv", "\uFEFF" + csv.join("\r\n"));
       deliver(await z.blob(), base + ".zip");
     }
     if (warn.length) setTimeout(() => toast("Let op: " + warn.slice(0, 2).join("; ")), 1200);
   } catch (e) { console.error(e); toast("Export mislukt: " + e.message); }
-};
+}
 
 if (DB.db) render();
