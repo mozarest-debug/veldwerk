@@ -394,7 +394,6 @@ kdExport = async function (m) {
         put(sh, "D15", wn); put(sh, "D19", k.laborant);
         put(sh, "P15", k.mengsel); put(sh, "P16", k.mengselnr); put(sh, "P17", k.installatie); put(sh, "P18", k.onderliggend); put(sh, "P19", k.laag); put(sh, "P20", k.laagdikte);
         put(sh, "E23", nv(k.ref) ?? ""); put(sh, "E24", nv(k.refMengsel) ?? ""); put(sh, "E25", nv(k.vmin) ?? ""); put(sh, "E26", nv(k.vmax) ?? "");
-        put(sh, "D20", `${si + 1} van ${need}`); put(sh, "L20", `${si + 1} van ${need}`);
         ONDERLAAG_Q.forEach((q, i) => put(sh, "M" + (23 + i), k.checks["o" + i] || ""));
         ASFALT_Q.forEach((q, i) => put(sh, "P" + (29 + i), k.checks["a" + i] || ""));
         put(sh, "L42", k.weer.alg); put(sh, "L43", k.weer.temp); put(sh, "L44", k.weer.wind);
