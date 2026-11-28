@@ -218,7 +218,7 @@ const DB = {
   tx(store, mode, fn) {
     return new Promise((res, rej) => {
       const t = DB.db.transaction(store, mode); const s = t.objectStore(store);
-      const out = fn(s); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+      const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
     });
   },
   get(k) { return DB.tx("kv", "readonly", s => s.get(k)); },
