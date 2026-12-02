@@ -41,6 +41,12 @@
       .sort((a, b) => lastUse(b.id).localeCompare(lastUse(a.id)) || a.nr.localeCompare(b.nr));
     o.runningPid = r ? r.pid : "";
     o.dayMins = Math.round(segsOn(k).reduce((a, s) => a + segMins(s), 0));
+    // voor Clippy: uren van de laatste 7 dagen (in de agenda) en de taken met werkorder
+    const since = dkey(new Date(Date.now() - 6 * 864e5));
+    o.segs = S.segs.filter(s => dkey(s.start) >= since).sort((a, b) => a.start.localeCompare(b.start)).map(s => ({
+      id: s.id, d: dkey(s.start), nr: pnr(s.pid), code: woCode(s.pid), name: pname(s.pid), kind: s.kind || "werk",
+      start: new Date(s.start).getTime(), end: s.end ? new Date(s.end).getTime() : 0 }));
+    o.dayKey = k;
     o.dayAt = Date.now();
     return o;
   }
@@ -97,6 +103,8 @@
     else if (a === "pin") { if (!r) doPin(); }
     else if (a === "stoptravel") { S.travel = null; save(); render(); toast("Reistijd gestopt"); }
     else if (a === "editday") { go("dagbewerken", { k: dkey(new Date()) }); }
+    else if (a.startsWith("editday:")) { go("dagbewerken", { k: a.slice(8) }); }
+    else if (a.startsWith("start:")) { let pre = {}; try { pre = JSON.parse(a.slice(6)); } catch (e) { pre = { nr: a.slice(6) }; } doPin(pre); }
     else if (a.startsWith("meas:")) { if (M(a.slice(5))) go("meting", { id: a.slice(5) }); }
     else if (a.startsWith("task:")) { if (T(a.slice(5))) taskSheet(T(a.slice(5))); }
     else if (a.startsWith("note:")) { if (N(a.slice(5))) noteSheet(N(a.slice(5))); }

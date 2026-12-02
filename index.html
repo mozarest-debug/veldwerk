@@ -443,7 +443,7 @@ function startSeg(pid, start, kind, pos) {
   S.segs.push(s); return s;
 }
 function stopRunning(at) { const r = running(); if (r) { r.end = at || nowISO(); if (new Date(r.end) <= new Date(r.start)) S.segs = S.segs.filter(x => x !== r); } }
-async function doPin() {
+async function doPin(pre) {
   openSheet(`<h3>Locatie bepalen…</h3><p class="lead">Even geduld, GPS zoekt je positie.</p>`);
   let pos;
   try { pos = await getPos({ maximumAge: 0 }); } catch (e) {
@@ -451,25 +451,29 @@ async function doPin() {
       <button class="btn dash block" data-act="laptop" style="margin-top:8px">Start zonder locatie</button>`);
     return;
   }
-  pinSheet(pos, new Date().toISOString());
+  pinSheet(pos, new Date().toISOString(), pre);
 }
-function pinSheet(pos, at) {
+function pinSheet(pos, at, pre) {
+  // pre = { nr, name } als je vanuit een afspraak in Clippy start
   const near = nearestProject(pos.lat, pos.lng);
-  const hit = near && near.d <= (S.settings.radius || 150) ? near.p : null;
+  const preNr = pre && pre.nr ? String(pre.nr).toUpperCase() : "";
+  const preP = preNr ? S.projects.find(x => x.nr.toUpperCase() === preNr || woCode(x.id) === preNr || x.nr.toUpperCase().startsWith(preNr)) : null;
+  if (preP) preP.active = true;
+  const hit = preP || (near && near.d <= (S.settings.radius || 150) ? near.p : null);
   const tr = S.travel;
   const trMins = tr ? Math.max(0, (new Date(at) - new Date(tr.since)) / 60000) : 0;
-  const hasP = activeProjects().some(p => !p.indirect);
+  const hasP = activeProjects().some(p => !p.indirect) && !(preNr && !preP);
   openSheet(`<h3>Locatie gepind</h3>
     <p class="lead num">Aangekomen om ${hm(at)} · ${fmtLL(pos.lat, pos.lng)} · ±${Math.round(pos.acc || 0)} m</p>
     <div class="seg" style="--n:2"><button data-m="bestaand" class="${hasP ? "on" : ""}" ${hasP ? "" : "disabled"}>Bestaande werkorder</button><button data-m="nieuw" class="${hasP ? "" : "on"}">Nieuwe werkorder</button></div>
     <div id="pmB" class="${hasP ? "" : "hidden"}">
       <label class="l" for="pWo">Werkorder</label><select id="pWo">${projOptions(hit ? hit.id : (tr && tr.fromPid) || "")}</select>
-      <div class="meta" style="margin-top:6px;font-weight:600">${hit ? `Voorgeselecteerd: je was hier eerder (${Math.round(near.d)} m van deze pin)` : near ? `Dichtstbijzijnde bekende locatie: ${esc(near.p.nr)} op ${near.d > 1000 ? (near.d / 1000).toFixed(1) + " km" : Math.round(near.d) + " m"}` : "Nog geen bekende locaties."}</div>
+      <div class="meta" style="margin-top:6px;font-weight:600">${preP ? `Voorgeselecteerd vanuit je agenda in Clippy` : hit ? `Voorgeselecteerd: je was hier eerder (${Math.round(near.d)} m van deze pin)` : near ? `Dichtstbijzijnde bekende locatie: ${esc(near.p.nr)} op ${near.d > 1000 ? (near.d / 1000).toFixed(1) + " km" : Math.round(near.d) + " m"}` : "Nog geen bekende locaties."}</div>
       <label class="check" style="margin-top:6px"><input type="checkbox" id="pLink" ${hit ? "" : "checked"}> Deze locatie onthouden bij de werkorder</label>
     </div>
     <div id="pmN" class="${hasP ? "hidden" : ""}">
-      <div class="pair"><div><label class="l" for="pNr">Werkorder</label><input type="text" id="pNr" placeholder="bijv. OH26850-003" autocapitalize="characters"></div></div>
-      <label class="l" for="pNm">Omschrijving</label><input type="text" id="pNm" placeholder="bijv. Plein Evertshuis">
+      <div class="pair"><div><label class="l" for="pNr">Werkorder</label><input type="text" id="pNr" placeholder="bijv. OH26850-003" autocapitalize="characters" value="${preNr && !preP ? esc(preNr) : ""}"></div></div>
+      <label class="l" for="pNm">Omschrijving</label><input type="text" id="pNm" placeholder="bijv. Plein Evertshuis" value="${pre && !preP ? esc(pre.name || "") : ""}">
     </div>
     ${tr ? `<div class="card" style="margin:14px 0 0;padding:12px"><div style="display:flex;justify-content:space-between"><b>Reistijd</b><b class="num">${dec(trMins)} u</b></div>
       <div class="meta num">${tr.fromPid ? esc(pnr(tr.fromPid)) + " → hier · " : ""}${hm(tr.since)} → ${hm(at)}</div>
