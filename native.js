@@ -41,8 +41,9 @@
       .sort((a, b) => lastUse(b.id).localeCompare(lastUse(a.id)) || a.nr.localeCompare(b.nr));
     o.runningPid = r ? r.pid : "";
     o.dayMins = Math.round(segsOn(k).reduce((a, s) => a + segMins(s), 0));
-    // voor Clippy: uren van de laatste 7 dagen (in de agenda) en de taken met werkorder
-    const since = dkey(new Date(Date.now() - 6 * 864e5));
+    // voor Clippy: uren van de laatste 6 weken (agenda en urenportaal) en de taken met werkorder
+    const since = dkey(new Date(Date.now() - 41 * 864e5));
+    o.segsSince = since;
     o.segs = S.segs.filter(s => dkey(s.start) >= since).sort((a, b) => a.start.localeCompare(b.start)).map(s => ({
       id: s.id, d: dkey(s.start), nr: pnr(s.pid), code: woCode(s.pid), name: pname(s.pid), kind: s.kind || "werk",
       start: new Date(s.start).getTime(), end: s.end ? new Date(s.end).getTime() : 0 }));
