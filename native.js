@@ -139,11 +139,41 @@
     acts.before(d);
     $("#wSet").onclick = () => V.openWidgetSettings().then(r => { if (r && r.count === 0) toast("Plaats eerst een Veldwerk-widget op je startscherm"); }).catch(e => toast(e.message || "Widgets aanpassen mislukt"));
   };
+  /* Werkorderlijst uit Clippy (de Pi haalt hem uit het AW-portaal). Bij het typen van een werkorder krijg je suggesties,
+     en de omschrijving wordt ingevuld als die nog leeg is. Wordt bewaard, werkt dus ook zonder verbinding. */
+  const WK = "vw-wo";
+  const woCache = () => { try { return JSON.parse(localStorage.getItem(WK) || "null"); } catch { return null; } };
+  async function loadWo(force) {
+    if (!V.clippyWo) return;
+    const c = woCache(); if (!force && c && Date.now() - c.at < 12 * 3600e3) return;
+    try {
+      const l = await V.clippyWo(); if (!l || !l.url || !l.key) return;
+      const r = await fetch(l.url + "?key=" + encodeURIComponent(l.key), { cache: "no-store" }); if (!r.ok) return;
+      const j = await r.json(); if (j && Array.isArray(j.list) && j.list.length) { localStorage.setItem(WK, JSON.stringify({ at: Date.now(), list: j.list })); fillList(); }
+    } catch (e) { }
+  }
+  function fillList() {
+    const c = woCache(); if (!c) return;
+    let dl = document.getElementById("vwWoList");
+    if (!dl) { dl = document.createElement("datalist"); dl.id = "vwWoList"; document.body.appendChild(dl); }
+    dl.innerHTML = c.list.map(w => `<option value="${esc(w.nr)}">${esc(w.oms || "")}</option>`).join("");
+  }
+  const NAME_OF = { pNr: "pNm", eNr: "eNm" };
+  document.addEventListener("focusin", e => { const t = e.target; if (t && NAME_OF[t.id] && woCache()) { if (!document.getElementById("vwWoList")) fillList(); t.setAttribute("list", "vwWoList"); } });
+  document.addEventListener("input", e => {
+    const t = e.target; if (!t || !NAME_OF[t.id]) return;
+    const c = woCache(); if (!c) return;
+    const w = c.list.find(x => x.nr.toUpperCase() === t.value.trim().toUpperCase()); if (!w) return;
+    const nm = document.getElementById(NAME_OF[t.id]); if (nm && !nm.value.trim()) nm.value = w.oms || "";
+  });
+  window.vwWoReload = () => loadWo(true);
+
   const boot = () => {
     if (!window.VW_READY) { setTimeout(boot, 300); return; }
     if (!S.settings.mods) { S.settings.mods = { lm: true, kd: false }; _save(); }
     V.requestNotify().catch(() => { });
     doAction().then(() => nativeSync());
+    setTimeout(() => loadWo(false), 2500);
   };
   boot();
 })();
