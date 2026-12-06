@@ -49,6 +49,8 @@
       start: new Date(s.start).getTime(), end: s.end ? new Date(s.end).getTime() : 0 }));
     o.dayKey = k;
     o.dayAt = Date.now();
+    // voor de kennisbank in Clippy: werkorders met hun laatst gepinde locatie
+    o.projs = S.projects.filter(p => !p.indirect && (p.locs || []).length).map(p => { const l = p.locs[p.locs.length - 1]; return { nr: woCode(p.id), name: p.name || "", lat: l.lat, lon: l.lng }; }).slice(0, 300);
     return o;
   }
   let last = "";
@@ -167,6 +169,30 @@
     const nm = document.getElementById(NAME_OF[t.id]); if (nm && !nm.value.trim()) nm.value = w.oms || "";
   });
   window.vwWoReload = () => loadWo(true);
+
+  /* Pin zonder bekende werkorder in de buurt? Kijk in de werkorderlijst (met werkadressen uit het portaal en
+     locaties die eerder in Veldwerk zijn gepind) welke werkorder hier ligt, en vul die alvast in. */
+  const _pin = pinSheet;
+  pinSheet = function (pos, at, pre) {
+    _pin(pos, at, pre);
+    try {
+      if (pre && pre.nr) return;
+      const near = nearestProject(pos.lat, pos.lng);
+      if (near && near.d <= (S.settings.radius || 150)) return;
+      const c = woCache(); if (!c) return;
+      let best = null;
+      for (const w of c.list) { if (w.lat == null || w.lon == null) continue; const d = distM({ lat: pos.lat, lng: pos.lng }, { lat: w.lat, lng: w.lon }); if (d <= 400 && (!best || d < best.d)) best = { w, d }; }
+      if (!best) return;
+      const w = best.w, ex = S.projects.find(p => woCode(p.id) === w.nr.toUpperCase());
+      if (ex && $("#pWo")) { $("#pWo").value = ex.id; $("#pWo").dispatchEvent(new Event("change")); }
+      else {
+        const b = sheet.querySelector('[data-m="nieuw"]'); if (b) b.click();
+        if ($("#pNr")) $("#pNr").value = w.nr; if ($("#pNm") && !$("#pNm").value) $("#pNm").value = w.oms || "";
+      }
+      const lead = sheet.querySelector(".lead");
+      if (lead) lead.insertAdjacentHTML("afterend", `<p class="lead" style="color:var(--accent)">Werkadres van ${esc(w.nr)} ligt op ${Math.round(best.d)} m: alvast ingevuld.</p>`);
+    } catch (e) { }
+  };
 
   const boot = () => {
     if (!window.VW_READY) { setTimeout(boot, 300); return; }
