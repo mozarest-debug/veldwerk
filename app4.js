@@ -455,14 +455,14 @@ async function locPdf(set) {
       font(x, 2.3); x.fillStyle = "#666"; x.textBaseline = "alphabetic"; x.fillText(`Bron: Open-Meteo (KNMI/DWD-modellen), uurwaarden op ${w.plaats}. Gemarkeerd: uren met een meting.`, TX, y + 4); y += 6;
     }
   }
-  /* fotobladen: 4 per A4, bijschrift op de foto */
+  /* fotobladen: 6 per A4, bijschrift op de foto */
   const fotos = set.photos || [];
-  for (let f = 0; f < fotos.length; f += 4) {
+  for (let f = 0; f < fotos.length; f += 6) {
     const F = mk(210, 297); F.kind = "foto"; pages.push(F);
     head(F.x, 210, set.photoTitle || "Foto's", set.sub);
-    const cw = 90, ch = 124, gx = (210 - 2 * cw) / 3, y0 = 24;
-    for (let j = 0; j < 4 && f + j < fotos.length; j++) {
-      const e = fotos[f + j], bx0 = gx + (j % 2) * (cw + gx), by0 = y0 + Math.floor(j / 2) * (ch + 7);
+    const cw = 92, ch = 82, gx = (210 - 2 * cw) / 3, y0 = 24;
+    for (let j = 0; j < 6 && f + j < fotos.length; j++) {
+      const e = fotos[f + j], bx0 = gx + (j % 2) * (cw + gx), by0 = y0 + Math.floor(j / 2) * (ch + 5);
       const x = F.x; x.fillStyle = "#F2F2F2"; x.fillRect(bx0, by0, cw, ch);
       let rec = null, img = null;
       try { rec = await DB.photoGet(e.id); if (rec) img = await createImageBitmap(rec.blob); } catch (er) { }
@@ -645,7 +645,7 @@ kdExport = async function (m) {
   const n = all.flatMap(x => x.kd.points).filter(p => typeof p.lat === "number" || typeof p.x === "number").length;
   const nf = all.flatMap(x => x.kd.points).reduce((t, p) => t + (p.photos || []).length, 0) + all.reduce((t, x) => t + (x.kd.uitv || []).length, 0);
   const div = document.createElement("div");
-  div.innerHTML = `<label class="check card" style="margin:0 0 8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="kxL" ${(n || nf) && S.settings.kdLoc !== false ? "checked" : ""} style="margin-top:3px"><span><b>Kaart en fotobladen (PDF)</b><br><span class="meta">${n || nf ? `${n ? `Kaart met de ${n} meetpunten (groen = voldoet, rood = voldoet niet), coördinaten in RD` : "Geen meetpunten met een locatie"}${nf ? ` en ${nf} foto${nf > 1 ? "'s" : ""} op fotobladen, 4 per blad` : ""}.` : "Nog geen meetpunten met een locatie of foto's."}</span></span></label><div id="kxBox" class="${(n || nf) && S.settings.kdLoc !== false ? "" : "hidden"}">${locOptsHtml("kl")}</div>`;
+  div.innerHTML = `<label class="check card" style="margin:0 0 8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="kxL" ${(n || nf) && S.settings.kdLoc !== false ? "checked" : ""} style="margin-top:3px"><span><b>Kaart en fotobladen (PDF)</b><br><span class="meta">${n || nf ? `${n ? `Kaart met de ${n} meetpunten (groen = voldoet, rood = voldoet niet), coördinaten in RD` : "Geen meetpunten met een locatie"}${nf ? ` en ${nf} foto${nf > 1 ? "'s" : ""} op fotobladen, 6 per blad` : ""}.` : "Nog geen meetpunten met een locatie of foto's."}</span></span></label><div id="kxBox" class="${(n || nf) && S.settings.kdLoc !== false ? "" : "hidden"}">${locOptsHtml("kl")}</div>`;
   go.closest(".actions").before(div);
   locOptsMount("kl");
   $("#kxL").onchange = e => { S.settings.kdLoc = e.target.checked; $("#kxBox").classList.toggle("hidden", !e.target.checked); };
