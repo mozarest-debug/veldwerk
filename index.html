@@ -1096,6 +1096,7 @@ async function doExport(o) {
   if (o.uren) files.push({ path: `Uren_${label}.xlsx`, data: await VWLib.xlsx(await urenSheets(o)) });
   if (o.meas) files.push({ path: `Metingen_${label}.xlsx`, data: await VWLib.xlsx(measSheetRows(measList(o))) });
   if (o.tasks) files.push({ path: `Taken_${label}.xlsx`, data: await VWLib.xlsx(taskSheetRows(o)) });
+  if (o.locs && typeof measLocSet === "function") { const set = measLocSet(o); if (set.items.length) files.push(...(await locFiles(set, `Meetlocaties_${label}`, locOpts())).map(f => ({ path: "Meetlocaties/" + f.path, data: f.data }))); else toast("Geen metingen met een locatie in deze periode"); }
   if (o.notes) {
     const notes = S.notes.filter(n => (!o.pid || n.pids.includes(o.pid)) && inRange(n.created, o));
     const meta = [["bestand", "notitie", "werkorder", "meting", "gemaakt", "lat", "lon", "nauwkeurigheid_m", "bron_locatie"]];
@@ -1273,6 +1274,7 @@ async function copyText(t, msg) {
 </script>
 <script src="app2.js"></script>
 <script src="app3.js"></script>
+<script src="app4.js"></script>
 <script src="native.js"></script>
 </body>
 </html>

@@ -100,7 +100,7 @@ measNewSheet = function (pid) {
     const setName = () => {
       if (edited) return; const p = $("#mP").value;
       $("#mN").value = p ? genName(p, type) : "";
-      $("#mNh").textContent = p ? ($("#mN").value.includes("-") ? "Deze naam bestond al: achtervoegsel toegevoegd, pas gerust aan." : "Werknummer + type + datum van vandaag. Pas aan als dat nodig is.") : "Kies eerst een werkorder.";
+      $("#mNh").textContent = p ? ($("#mN").value !== woCode(p) + (type === "R" ? "R" : "M") + yymmdd() + (type === "ZB" ? "ZB" : "") ? "Deze naam bestond al: achtervoegsel toegevoegd, pas gerust aan." : "Werknummer + type + datum van vandaag. Pas aan als dat nodig is.") : "Kies eerst een werkorder.";
     };
     setName();
     $("#mN").addEventListener("input", () => { edited = true; });
@@ -223,7 +223,7 @@ settingsSheet = async function () {
       toast("Sjabloon ingeladen"); settingsSheet();
     } catch (err) { toast("Geen geldig sjabloon: " + err.message); }
   };
-  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.5";
+  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.7";
 };
 
 /* =================== KWALITEITSDIENST =================== */
@@ -278,7 +278,7 @@ function kdPointSheet(m, idx) {
   let gpsTried = !isNew;
   const draw = () => {
     openSheet(`<div style="display:flex;justify-content:space-between;align-items:center"><h3>Meetpunt ${p.nr}</h3><span class="meta">${esc(k.locatie || "")}</span></div>
-      <div class="meta num" id="kGps" style="margin:4px 0 8px">${typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)} ±${Math.round(p.acc || 0)} m` : gpsTried ? "Geen GPS-positie" : "GPS zoeken…"} <button class="mini" id="kG" style="margin-left:6px">Opnieuw</button></div>
+      <div class="meta num" id="kGps" style="margin:4px 0 8px">${typeof p.x === "number" && p.src !== "gps" ? `RD ${rdNum(p.x)} · ${rdNum(p.y)} (${locSrcName(p.src)}${p.sigma != null ? ", σ " + rdNum(p.sigma) + " m" : ""})` : typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)} ±${Math.round(p.acc || 0)} m` : gpsTried ? "Geen GPS-positie" : "GPS zoeken…"} <button class="mini" id="kG" style="margin-left:6px">GPS</button><button class="mini" id="kS" style="margin-left:6px">Statisch</button><button class="mini" id="kM" style="margin-left:6px">Luchtfoto</button></div>
       <div class="pair"><div><label class="l" for="pV">Meetvak</label><input type="text" id="pV" value="${esc(p.vak)}"></div><div><label class="l" for="pD">Diepte meting (cm)</label><input type="number" id="pD" value="${esc(p.diepte)}" inputmode="decimal"></div></div>
       <label class="l" for="pR">Natte dichtheid in situ ρn (kg/m³)</label><input type="number" id="pR" value="${esc(p.rhon)}" inputmode="numeric" style="font-size:22px;font-weight:800;border:2px solid var(--accent)">
       <label class="l" for="pVt">Vochtgehalte Troxler (%)</label><input type="number" id="pVt" value="${esc(p.vochtT || "")}" inputmode="decimal" placeholder="van het scherm, voorlopig">
@@ -302,8 +302,11 @@ function kdPointSheet(m, idx) {
       const keep = () => { p.vak = $("#pV").value.trim(); p.diepte = $("#pD").value; p.rhon = $("#pR").value; p.opm = $("#pO").value; p.vochtT = $("#pVt").value; p.wBak = $("#pWb").value; p.wNat = $("#pWn").value; p.wDroog = $("#pWd").value; p.ref = $("#pRef").value ? String(Math.round(+$("#pRef").value)) : ""; if (p.monster !== "") p.monster = $("#pMn") ? $("#pMn").value.trim() : p.monster; };
       $$("#pM button").forEach(b => b.onclick = () => { keep(); const on = b.dataset.v === "1"; p.monster = on ? ($("#pMn").value.trim() || p.nr + "a") : ""; $$("#pM button").forEach(x => x.classList.toggle("on", x === b)); $("#pMon").classList.toggle("hidden", !on); });
       $$("#pVo button").forEach(b => b.onclick = () => { p.voor = b.dataset.v; $$("#pVo button").forEach(x => x.classList.toggle("on", x === b)); });
-      const gps = async () => { gpsTried = true; try { const pos = await getPos({ maximumAge: 0 }); Object.assign(p, { lat: pos.lat, lng: pos.lng, acc: pos.acc }); } catch (e) { } const g = $("#kGps"); if (g) g.firstChild.textContent = typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)} ±${Math.round(p.acc || 0)} m ` : "Geen GPS-positie "; };
+      const gps = async () => { gpsTried = true; try { const pos = await getPos({ maximumAge: 0 }); Object.assign(p, { lat: pos.lat, lng: pos.lng, acc: pos.acc, x: undefined, y: undefined, sigma: undefined, n: undefined, src: "gps", locAt: undefined }); } catch (e) { } const g = $("#kGps"); if (g) g.firstChild.textContent = typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)} ±${Math.round(p.acc || 0)} m ` : "Geen GPS-positie "; };
       $("#kG").onclick = () => { $("#kGps").firstChild.textContent = "GPS zoeken… "; gps(); };
+      const setLoc = l => { if (l) Object.assign(p, { lat: l.lat, lng: l.lng, acc: l.sigma ?? null, x: l.x, y: l.y, sigma: l.sigma, n: l.n, src: l.src, locAt: l.at }); draw(); };
+      $("#kS").onclick = () => { keep(); gpsTried = true; staticMeasure({ title: "Meetpunt " + p.nr, onDone: setLoc, onCancel: draw }); };
+      $("#kM").onclick = () => { keep(); gpsTried = true; mapPick({ title: "Meetpunt " + p.nr, x: p.x, y: p.y, sigma: p.sigma, onDone: setLoc, onCancel: draw }); };
       if (!gpsTried) gps();
       $("#pCam").onclick = () => { keep(); pendingPhotoNote = { draft, draw: () => { p.photos = draft.photos; draw(); }, source: "camera" }; $("#camIn").value = ""; $("#camIn").click(); };
       $$("#sheet [data-vp]").forEach(t => t.onclick = () => { keep(); photoViewer(t.dataset.vp, { onRemove: async () => { draft.photos = draft.photos.filter(x => x !== t.dataset.vp); p.photos = draft.photos; await DB.photoDel(t.dataset.vp); draw(); }, onBack: draw }); });

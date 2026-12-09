@@ -200,12 +200,14 @@ function rSK(m) {
   injectMeasTasks(m);
   setFab(k.points.length < 10 ? () => skPointSheet(m, -1) : null);
 }
-function skPointSheet(m, idx) {
+function skPointSheet(m, idx, pd) {
   const k = m.kd, isNew = idx < 0, last = k.points[k.points.length - 1];
   if (isNew && k.points.length >= 10) return toast("Het sjabloon heeft plek voor 10 punten");
-  const p = isNew ? { id: uid("sp"), nr: k.points.length + 1, diepte: last ? last.diepte : "", pan: last ? last.pan : "", nat: "", droog: "", mpd: "", opm: "", lat: null, lng: null, at: nowISO() } : Object.assign({}, k.points[idx]);
+  const p = pd || (isNew ? { id: uid("sp"), nr: k.points.length + 1, diepte: last ? last.diepte : "", pan: last ? last.pan : "", nat: "", droog: "", mpd: "", opm: "", lat: null, lng: null, at: nowISO() } : Object.assign({}, k.points[idx]));
+  const locTxt = () => typeof p.x === "number" && p.src && p.src !== "gps" ? `RD ${rdNum(p.x)} · ${rdNum(p.y)} (${locSrcName(p.src)}${p.sigma != null ? ", σ " + rdNum(p.sigma) + " m" : ""})` : typeof p.lat === "number" ? `GPS ${fmtLL(p.lat, p.lng)}${p.acc ? " ±" + Math.round(p.acc) + " m" : ""}` : "GPS zoeken…";
   openSheet(`<h3>Steekring · punt ${p.nr}</h3>
     <div class="meta">${esc(k.ring)} · ${nl(nv(k.rings[k.ring]), 2)} cm³</div>
+    <div class="meta num" style="margin:4px 0 4px"><span id="sGps">${locTxt()}</span> <button class="mini" id="sS" style="margin-left:6px">Statisch</button><button class="mini" id="sM" style="margin-left:6px">Luchtfoto</button></div>
     <div class="pair"><div><label class="l" for="sD">Diepte t.o.v. maaiveld (m)</label><input type="number" id="sD" value="${esc(p.diepte)}" inputmode="decimal"></div><div><label class="l" for="sPan">Pan (g)</label><input type="number" id="sPan" value="${esc(p.pan)}" inputmode="decimal"></div></div>
     <div class="pair"><div><label class="l" for="sNat">Pan + nat (g)</label><input type="number" id="sNat" value="${esc(p.nat)}" inputmode="decimal" style="border:2px solid var(--accent)"></div><div><label class="l" for="sDr">Pan + droog (g) · lab</label><input type="number" id="sDr" value="${esc(p.droog)}" inputmode="decimal"></div></div>
     <div class="pair"><div><label class="l" for="sMpd">MPD (kg/m³)</label><input type="number" id="sMpd" value="${esc(p.mpd)}" inputmode="numeric" placeholder="${esc(k.mpd || "uit lab")}"></div><div></div></div>
@@ -216,7 +218,10 @@ function skPointSheet(m, idx) {
     const keep = () => { p.diepte = $("#sD").value; p.pan = $("#sPan").value; p.nat = $("#sNat").value; p.droog = $("#sDr").value; p.mpd = $("#sMpd").value ? String(Math.round(+$("#sMpd").value)) : ""; p.opm = $("#sO").value; };
     const calc = () => { keep(); const c = skCalc(k, p); $("#sCalc").innerHTML = c.v === null ? (nv(p.nat) !== null ? "Droog gewicht volgt uit het lab." : "") : `Vocht ${nl(c.v, 1)} % · droge dichtheid ${nl(c.dd, 0)} kg/m³${c.vg !== null ? ` · verdichtingsgraad <b>${nl(c.vg, 1)} %</b>` : " · MPD nog onbekend"}`; };
     ["#sD", "#sPan", "#sNat", "#sDr", "#sMpd"].forEach(id => $(id).addEventListener("input", calc)); calc();
-    if (isNew) getPos({ maximumAge: 30000 }).then(pos => Object.assign(p, { lat: pos.lat, lng: pos.lng, acc: pos.acc })).catch(() => { });
+    if (isNew && !pd) getPos({ maximumAge: 30000 }).then(pos => { Object.assign(p, { lat: pos.lat, lng: pos.lng, acc: pos.acc }); const g = $("#sGps"); if (g) g.textContent = locTxt(); }).catch(() => { const g = $("#sGps"); if (g) g.textContent = "Geen GPS-positie"; });
+    const setLoc = l => { if (l) Object.assign(p, { lat: l.lat, lng: l.lng, acc: l.sigma ?? null, x: l.x, y: l.y, sigma: l.sigma, n: l.n, src: l.src, locAt: l.at }); skPointSheet(m, idx, p); };
+    $("#sS").onclick = () => { keep(); staticMeasure({ title: "Steekring punt " + p.nr, onDone: setLoc, onCancel: () => skPointSheet(m, idx, p) }); };
+    $("#sM").onclick = () => { keep(); mapPick({ title: "Steekring punt " + p.nr, x: p.x, y: p.y, sigma: p.sigma, onDone: setLoc, onCancel: () => skPointSheet(m, idx, p) }); };
     const commit = () => {
       keep(); if (nv(p.nat) === null && nv(p.droog) === null) { toast("Vul minstens het natte gewicht in"); return false; }
       if (isNew) k.points.push(p); else k.points[idx] = p;
