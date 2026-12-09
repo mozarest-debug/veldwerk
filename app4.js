@@ -605,6 +605,8 @@ exportSheet = function (pre = {}) {
 };
 
 /* ---------- KD: meetpunten op de kaart + fotobladen (AW-huisstijl) ---------- */
+const LAAGCODE = { Onderlaag: "OL", Tussenlaag: "TL", Deklaag: "DL", "Tijdelijke deklaag": "TDL" };
+const kdCode = m => { const t = kdType(m); return t === "p8" ? "P8" : t === "sk" ? "SK" : "A_" + (LAAGCODE[m.kd.laag] || (m.kd.laag || "").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase()); };
 const kdProef = (m) => { const t = kdType(m); return t === "p8" ? "Proef 8" : t === "sk" ? "Steekring" : "Asfalt " + (m.kd.laag || "").toLowerCase(); };
 const xyTxt = l => l && typeof l.x === "number" ? `X ${rdNum(l.x)} · Y ${rdNum(l.y)}` : "geen locatie";
 function recLoc(rec) { if (!rec || typeof rec.lat !== "number") return null; const [x, y] = RD.fromWgs(rec.lat, rec.lng); return { x, y }; }
@@ -622,10 +624,10 @@ function kdLocSet(list) {
       if (l) { pin = ++nr; items.push(Object.assign({}, l, { nr: pin, label: `${t === "p8" ? "P8" : t === "sk" ? "SK" : "ASF"} ${p.nr}`, wo: woCode(m.pids[0]), at: l.at || p.at, ok, vg, info, opm: p.opm || "", vak: p.vak || "", diepte: p.diepte ? p.diepte + (t === "sk" ? " m" : " cm") : "", hasPhoto: ph.length > 0 })); }
       const wat = t === "asf" ? `Meting ${p.nr}` : `Punt ${p.nr}`;
       const det = t === "p8" ? `vak ${p.vak || "–"} · ${p.diepte || "–"} cm` : t === "sk" ? `${p.diepte || "–"} m` : "";
-      ph.forEach((id, j) => photos.push({ id, pin, ok, proef, wat, nrP: p.nr, j: j + 1, n: ph.length, loc: l, mname: m.name, code: (t === "asf" ? "M-" : "P-") + pad(p.nr),
+      ph.forEach((id, j) => photos.push({ id, pin, ok, proef, wat, nrP: p.nr, j: j + 1, n: ph.length, loc: l, wnr: woCode(m.pids[0]), pcode: kdCode(m), code: (t === "asf" ? "M-" : "P-") + pad(p.nr),
         cap: rec => [[wat, vg !== null ? nl(vg, 1) + " %" : "", ok === false ? "voldoet niet" : "", rec ? hm(rec.taken) : "", ph.length > 1 ? `foto ${j + 1}/${ph.length}` : ""].filter(Boolean).join(" · "), [proef, det, xyTxt(l || recLoc(rec))].filter(Boolean).join(" · ")] }));
     });
-    (k.uitv || []).forEach((id, j) => photos.push({ id, pin: null, proef, wat: "Uitvoering", j: j + 1, uitv: true, mname: m.name, code: "U",
+    (k.uitv || []).forEach((id, j) => photos.push({ id, pin: null, proef, wat: "Uitvoering", j: j + 1, uitv: true, wnr: woCode(m.pids[0]), pcode: kdCode(m), code: "U",
       cap: rec => [["Uitvoering", rec ? hm(rec.taken) : ""].filter(Boolean).join(" · "), [proef, xyTxt(recLoc(rec))].join(" · ")] }));
   }
   const k0 = list[0].kd;
@@ -643,7 +645,7 @@ async function kdPhotoFiles(set) {
   for (const e of set.photos) {
     const rec = await DB.photoGet(e.id); if (!rec) continue;
     const t = new Date(rec.taken);
-    const name = `Fotos/${fnSafe(e.mname).replace(/\s+/g, "_")}_${e.code}_F${e.j}.jpg`;
+    const name = `Fotos/${fnSafe([e.wnr, e.pcode, e.code, "F" + e.j].filter(Boolean).join("_"))}.jpg`; // datum en locatie staan al in de EXIF
     out.push({ path: name, data: await photoWithGps(rec), date: t });
   }
   return out;
