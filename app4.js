@@ -358,7 +358,8 @@ async function locPdf(set) {
   const foot = (x, W, H, txt, pg) => { x.fillStyle = "#666"; font(x, 2.6); x.textBaseline = "alphabetic"; x.fillText(txt, 10, H - 6); x.textAlign = "right"; x.fillText(pg, W - 10, H - 6); x.textAlign = "left"; };
   const items = set.items, pages = [];
   /* blad 1: overzichtskaart, A4 liggend */
-  const P1 = mk(297, 210), x = P1.x, MX = 10, MY = 22, MW = 205, MH = 170;
+  if (items.length) {
+  const P1 = mk(297, 210), x = P1.x, MX = 10, MY = 22, MW = 205, MH = 170; P1.kind = "kaart";
   head(x, 297, set.title, set.sub);
   let bx = [Infinity, Infinity, -Infinity, -Infinity];
   items.forEach(i => { bx = [Math.min(bx[0], i.x), Math.min(bx[1], i.y), Math.max(bx[2], i.x), Math.max(bx[3], i.y)]; });
@@ -385,6 +386,7 @@ async function locPdf(set) {
     const [px, py] = toPx(i), col = i.ok === false ? "#B3261E" : i.ok === true ? "#2E7D32" : st.pin;
     m.beginPath(); m.arc(px, py, pr, 0, 7); m.fillStyle = col; m.fill(); m.lineWidth = 0.6 * ppm; m.strokeStyle = "#fff"; m.stroke();
     m.fillStyle = "#fff"; m.font = `700 ${(String(i.nr).length > 2 ? 2.4 : 3) * ppm}px ${st.font}`; m.textAlign = "center"; m.fillText(String(i.nr), px, py + 0.15 * ppm);
+    if (i.hasPhoto) { const cx2 = px + pr * 0.85, cy2 = py - pr * 0.85, u = ppm; m.beginPath(); m.arc(cx2, cy2, 1.7 * u, 0, 7); m.fillStyle = "#fff"; m.fill(); m.fillStyle = "#1d1d1d"; m.fillRect(cx2 - 1.05 * u, cy2 - 0.55 * u, 2.1 * u, 1.4 * u); m.fillRect(cx2 - 0.4 * u, cy2 - 0.85 * u, 0.8 * u, 0.4 * u); m.beginPath(); m.arc(cx2, cy2 + 0.15 * u, 0.45 * u, 0, 7); m.fillStyle = "#fff"; m.fill(); }
     if (items.length <= 40 && i.label) { m.textAlign = "left"; m.font = `700 ${2.5 * ppm}px ${st.font}`; m.lineWidth = 0.9 * ppm; m.strokeStyle = "rgba(255,255,255,.92)"; m.lineJoin = "round"; const lw = m.measureText(i.label).width, left = px + pr + 1 * ppm + lw > mc.width - 2 * ppm, lx = left ? px - pr - 1 * ppm - lw : px + pr + 1 * ppm; m.strokeText(i.label, lx, py); m.fillStyle = "#1d1d1d"; m.fillText(i.label, lx, py); }
   }
   // schaalbalk + noordpijl
@@ -414,16 +416,17 @@ async function locPdf(set) {
   });
   if (items.length > maxL) { x.fillStyle = "#666"; font(x, 2.5); x.fillText(`+ ${items.length - maxL} meer, zie coördinatenlijst`, LX, ly); }
   const bron = { luchtfoto: "PDOK Luchtfoto Actueel ortho HR", kaart: "PDOK BRT-Achtergrondkaart", gecombineerd: "PDOK Luchtfoto + BRT-Achtergrondkaart" }[lay];
-  foot(x, 297, 210, `Achtergrond: ${bron} · coördinaten RD New (EPSG:28992), bepaald met telefoon-GPS (gemiddeld) of op de luchtfoto · gemaakt ${dtShort(nowISO())}`, "");
+
   pages.push(P1);
+  }
   /* blad 2+: coördinaten en weer, A4 staand */
   const cols = set.cols || [["nr", 8, i => i.nr], ["Meting", 40, i => i.label], ["Werknr.", 22, i => i.wo || ""], ["Tijd", 11, i => i.at ? hm(new Date(i.at)) : ""], ["X (RD)", 21, i => rdNum(i.x), 1], ["Y (RD)", 21, i => rdNum(i.y), 1], ["σ m", 10, i => i.sigma != null ? rdNum(i.sigma) : "", 1], ["n", 8, i => i.n || "", 1], ["Bron", 19, i => locSrcName(i.src)]];
   const tw = cols.reduce((t, c) => t + c[1], 0), TX = (210 - tw) / 2;
   let P = null, y = 0, pg = 0;
-  const newPage = () => { P = mk(210, 297); pages.push(P); pg++; head(P.x, 210, set.title, set.sub); y = 26; };
+  const newPage = (kind) => { P = mk(210, 297); P.kind = kind || "coord"; pages.push(P); pg++; head(P.x, 210, set.title, set.sub); y = 26; };
   const thead = () => { const x = P.x; x.fillStyle = st.th; x.fillRect(TX, y, tw, 6); x.fillStyle = st.thInk; font(x, 2.6, 700); x.textBaseline = "middle"; let cx = TX; cols.forEach(c => { if (c[3]) { x.textAlign = "right"; x.fillText(c[0], cx + c[1] - 1.5, y + 3); } else { x.textAlign = "left"; x.fillText(c[0], cx + 1.5, y + 3); } cx += c[1]; }); x.textAlign = "left"; y += 6; };
   const section = t => { const x = P.x; x.fillStyle = st.head; font(x, 4, 700); x.textBaseline = "alphabetic"; x.fillText(t, TX, y + 4); x.fillStyle = st.line; x.fillRect(TX, y + 5.5, tw, 0.5); y += 9; };
-  newPage(); section("Coördinaten (RD New, EPSG:28992)"); thead();
+  if (items.length) { newPage(); section("Coördinaten (RD New, EPSG:28992)"); thead(); }
   items.forEach((i, k) => {
     if (y > 270) { newPage(); section("Coördinaten (vervolg)"); thead(); }
     const x = P.x; if (k % 2) { x.fillStyle = "#F4F4F4"; x.fillRect(TX, y, tw, 5.4); }
@@ -435,7 +438,7 @@ async function locPdf(set) {
   if (set.weer) {
     for (const w of set.weer) {
       const need = 12 + 6 + w.rows.length * 5.4;
-      if (y + need > 280) newPage(); else y += 8;
+      if (!P || y + need > 280) newPage(); else y += 8;
       section(`Weer ${w.titel}`);
       const x = P.x;
       if (!w.rows.length) { font(x, 2.8); x.fillStyle = "#666"; x.textBaseline = "alphabetic"; x.fillText("Weergegevens niet beschikbaar (geen verbinding met Open-Meteo).", TX, y + 3); y += 6; continue; }
@@ -452,8 +455,36 @@ async function locPdf(set) {
       font(x, 2.3); x.fillStyle = "#666"; x.textBaseline = "alphabetic"; x.fillText(`Bron: Open-Meteo (KNMI/DWD-modellen), uurwaarden op ${w.plaats}. Gemarkeerd: uren met een meting.`, TX, y + 4); y += 6;
     }
   }
-  pages.slice(1).forEach((p, i) => foot(p.x, 210, 297, `RD-coördinaten: benadering van de officiële transformatie (enkele dm), ruim binnen de GPS-nauwkeurigheid · gemaakt ${dtShort(nowISO())}`, `blad ${i + 2} van ${pages.length}`));
-  foot(P1.x, 297, 210, "", `blad 1 van ${pages.length}`);
+  /* fotobladen: 4 per A4, bijschrift op de foto */
+  const fotos = set.photos || [];
+  for (let f = 0; f < fotos.length; f += 4) {
+    const F = mk(210, 297); F.kind = "foto"; pages.push(F);
+    head(F.x, 210, set.photoTitle || "Foto's", set.sub);
+    const cw = 90, ch = 124, gx = (210 - 2 * cw) / 3, y0 = 24;
+    for (let j = 0; j < 4 && f + j < fotos.length; j++) {
+      const e = fotos[f + j], bx0 = gx + (j % 2) * (cw + gx), by0 = y0 + Math.floor(j / 2) * (ch + 7);
+      const x = F.x; x.fillStyle = "#F2F2F2"; x.fillRect(bx0, by0, cw, ch);
+      let rec = null, img = null;
+      try { rec = await DB.photoGet(e.id); if (rec) img = await createImageBitmap(rec.blob); } catch (er) { }
+      let ix = bx0, iy = by0, iw = cw, ih = ch;
+      if (img) { const r = Math.min(cw / img.width, ch / img.height); iw = img.width * r; ih = img.height * r; ix = bx0 + (cw - iw) / 2; iy = by0 + (ch - ih) / 2; x.drawImage(img, ix, iy, iw, ih); img.close && img.close(); }
+      else { x.fillStyle = "#999"; font(x, 3); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("foto niet gevonden", bx0 + cw / 2, by0 + ch / 2); x.textAlign = "left"; }
+      const [l1, l2] = e.cap(rec);
+      const bh = 10.5; x.fillStyle = set.style === "aw" ? "rgba(1,73,131,.88)" : "rgba(43,39,36,.85)"; x.fillRect(ix, iy + ih - bh, iw, bh);
+      x.fillStyle = "#fff"; x.textBaseline = "alphabetic"; font(x, 2.9, 700); x.fillText(clip(x, l1, iw - 4), ix + 2, iy + ih - bh + 4.3); font(x, 2.5); x.fillText(clip(x, l2, iw - 4), ix + 2, iy + ih - bh + 8.6);
+      if (e.pin != null) {
+        const col = e.ok === false ? "#B3261E" : e.ok === true ? "#2E7D32" : st.pin, px = ix + 5.5, py = iy + 5.5;
+        x.beginPath(); x.arc(px, py, 3.6, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 0.6; x.strokeStyle = "#fff"; x.stroke();
+        x.fillStyle = "#fff"; font(x, String(e.pin).length > 2 ? 2.4 : 3, 700); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(e.pin), px, py + 0.15); x.textAlign = "left";
+      }
+    }
+  }
+  pages.forEach((p, i) => {
+    const pg = `blad ${i + 1} van ${pages.length}`;
+    if (p.kind === "kaart") foot(p.x, 297, 210, `Achtergrond: ${{ luchtfoto: "PDOK Luchtfoto Actueel ortho HR", kaart: "PDOK BRT-Achtergrondkaart", gecombineerd: "PDOK Luchtfoto + BRT-Achtergrondkaart" }[set.layer || "luchtfoto"]} · coördinaten RD New (EPSG:28992), bepaald met telefoon-GPS (gemiddeld) of op de luchtfoto · gemaakt ${dtShort(nowISO())}`, pg);
+    else if (p.kind === "foto") foot(p.x, 210, 297, `Nummer op de foto = nummer op de kaart · originele foto's in de map Fotos · gemaakt ${dtShort(nowISO())}`, pg);
+    else foot(p.x, 210, 297, `RD-coördinaten: benadering van de officiële transformatie (enkele dm), ruim binnen de GPS-nauwkeurigheid · gemaakt ${dtShort(nowISO())}`, pg);
+  });
   return pdfFromCanvases(pages.map(p => ({ canvas: p.c, w: p.w, h: p.h })));
 }
 function clip(x, s, w) { s = String(s || ""); if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + "…").width > w) s = s.slice(0, -1); return s + "…"; }
@@ -503,12 +534,12 @@ function locDxf(items) {
 /* alle bestanden voor een set: [{path, data}] */
 async function locFiles(set, base, o) {
   const files = [];
-  if (!set.items.length) return files;
+  if (!set.items.length && !(set.photos || []).length) return files;
   set.layer = o.layer || "luchtfoto"; set.dpi = o.dpi || 150;
-  if (o.weer) set.weer = await weerVoor(set.items);
-  if (o.pdf !== false) files.push({ path: `${base}_kaart.pdf`, data: await locPdf(set) });
-  if (o.coord === "csv" || o.coord === "beide") files.push({ path: `${base}_RD.csv`, data: locCsv(set.items, set.csvCols) });
-  if (o.coord === "dxf" || o.coord === "beide") files.push({ path: `${base}_RD.dxf`, data: locDxf(set.items) });
+  if (o.weer && set.items.length) set.weer = await weerVoor(set.items);
+  if (o.pdf !== false) files.push({ path: `${base}_${(set.photos || []).length ? "kaart-en-fotos" : "kaart"}.pdf`, data: await locPdf(set) });
+  if (set.items.length && (o.coord === "csv" || o.coord === "beide")) files.push({ path: `${base}_RD.csv`, data: locCsv(set.items, set.csvCols) });
+  if (set.items.length && (o.coord === "dxf" || o.coord === "beide")) files.push({ path: `${base}_RD.dxf`, data: locDxf(set.items) });
   return files;
 }
 /* gekozen export-opties (onthouden) */
@@ -558,27 +589,51 @@ exportSheet = function (pre = {}) {
   };
 };
 
-/* ---------- KD: meetpunten op de kaart (AW-huisstijl) ---------- */
+/* ---------- KD: meetpunten op de kaart + fotobladen (AW-huisstijl) ---------- */
+const kdProef = (m) => { const t = kdType(m); return t === "p8" ? "Proef 8" : t === "sk" ? "Steekring" : "Asfalt " + (m.kd.laag || "").toLowerCase(); };
+const xyTxt = l => l && typeof l.x === "number" ? `X ${rdNum(l.x)} · Y ${rdNum(l.y)}` : "geen locatie";
+function recLoc(rec) { if (!rec || typeof rec.lat !== "number") return null; const [x, y] = RD.fromWgs(rec.lat, rec.lng); return { x, y }; }
 function kdLocSet(list) {
-  const items = []; let nr = 0;
+  const items = [], photos = []; let nr = 0;
   for (const m of list) {
-    const k = m.kd, t = kdType(m);
+    const k = m.kd, t = kdType(m), proef = kdProef(m);
     k.points.forEach(p => {
-      const l = locOf(p); if (!l) return;
       let ok = null, vg = null, info = "";
       if (t === "p8") { const c = p8Calc(k, p); vg = c.vg; const eis = nv(k.eisInd); ok = vg !== null && eis ? vg >= eis : null; info = `vak ${p.vak || "–"} · ${p.diepte || "–"} cm${vg !== null ? " · " + nl(vg, 1) + " %" : ""}`; }
       else if (t === "sk") { const c = skCalc(k, p); vg = c.vg; const eis = nv(k.eisInd); ok = vg !== null && eis ? vg >= eis : null; info = `${p.diepte || "–"} m${vg !== null ? " · " + nl(vg, 1) + " %" : ""}`; }
       else if (t === "asf") { const c = asfCalc(k, p.d); vg = c.vg; ok = vg !== null ? vg >= 97 && vg <= 103 : null; info = `${k.laag || ""}${vg !== null ? " · " + nl(vg, 1) + " %" : ""}`; }
-      items.push(Object.assign({}, l, { nr: ++nr, label: `${t === "p8" ? "P8" : t === "sk" ? "SK" : "ASF"} ${p.nr}`, wo: woCode(m.pids[0]), at: l.at || p.at, ok, vg, info, opm: p.opm || "", vak: p.vak || "", diepte: p.diepte ? p.diepte + (t === "sk" ? " m" : " cm") : "" }));
+      const l = locOf(p), ph = p.photos || [];
+      let pin = null;
+      if (l) { pin = ++nr; items.push(Object.assign({}, l, { nr: pin, label: `${t === "p8" ? "P8" : t === "sk" ? "SK" : "ASF"} ${p.nr}`, wo: woCode(m.pids[0]), at: l.at || p.at, ok, vg, info, opm: p.opm || "", vak: p.vak || "", diepte: p.diepte ? p.diepte + (t === "sk" ? " m" : " cm") : "", hasPhoto: ph.length > 0 })); }
+      const wat = t === "asf" ? `Meting ${p.nr}` : `Punt ${p.nr}`;
+      const det = t === "p8" ? `vak ${p.vak || "–"} · ${p.diepte || "–"} cm` : t === "sk" ? `${p.diepte || "–"} m` : "";
+      ph.forEach((id, j) => photos.push({ id, pin, ok, proef, wat, nrP: p.nr, j: j + 1, n: ph.length, loc: l,
+        cap: rec => [[wat, vg !== null ? nl(vg, 1) + " %" : "", ok === false ? "voldoet niet" : "", rec ? hm(rec.taken) : "", ph.length > 1 ? `foto ${j + 1}/${ph.length}` : ""].filter(Boolean).join(" · "), [proef, det, xyTxt(l || recLoc(rec))].filter(Boolean).join(" · ")] }));
     });
+    (k.uitv || []).forEach((id, j) => photos.push({ id, pin: null, proef, wat: "Uitvoering", j: j + 1, uitv: true,
+      cap: rec => [["Uitvoering", rec ? hm(rec.taken) : ""].filter(Boolean).join(" · "), [proef, xyTxt(recLoc(rec))].join(" · ")] }));
   }
   const k0 = list[0].kd;
   const per = k0.datum ? k0.datum.split("-").reverse().join("-") : "";
+  const proeven = [...new Set(list.map(kdProef))].join(", ");
   return {
-    title: "Meetlocaties verdichtingsmeting", sub: [k0.project || pname(list[0].pids[0]), k0.locatie, per, `${items.length} meetpunten`].filter(Boolean).join(" · "), style: "aw", items,
+    title: "Meetlocaties verdichtingsmeting", photoTitle: "Foto's " + proeven.toLowerCase().replace("proef 8", "proef 8"), sub: [k0.project || pname(list[0].pids[0]), k0.locatie, per, `${items.length} meetpunten`].filter(Boolean).join(" · "), style: "aw", items, photos,
     cols: [["nr", 8, i => i.nr], ["Punt", 16, i => i.label], ["Vak", 12, i => i.vak], ["Diepte", 13, i => i.diepte, 1], ["VG %", 14, i => i.vg != null ? rdNum(i.vg, 1) : "", 1], ["Tijd", 11, i => i.at ? hm(new Date(i.at)) : ""], ["X (RD)", 23, i => rdNum(i.x), 1], ["Y (RD)", 23, i => rdNum(i.y), 1], ["σ m", 11, i => i.sigma != null ? rdNum(i.sigma) : "", 1], ["Bron", 19, i => locSrcName(i.src)]],
     csvCols: [["vak", i => i.vak], ["diepte", i => i.diepte], ["verdichtingsgraad_pct", i => i.vg != null ? i.vg.toFixed(1).replace(".", ",") : ""], ["voldoet", i => i.ok === true ? "ja" : i.ok === false ? "nee" : ""]]
   };
+}
+/* losse foto's met een naam die naar proef, meting en locatie verwijst */
+async function kdPhotoFiles(set) {
+  const out = [];
+  for (const e of set.photos) {
+    const rec = await DB.photoGet(e.id); if (!rec) continue;
+    const l = e.loc || recLoc(rec), t = new Date(rec.taken), tijd = pad(t.getHours()) + pad(t.getMinutes());
+    const proef = e.proef.replace(/\s+/g, "-");
+    const wat = e.uitv ? "uitvoering" : (e.wat.split(" ")[0].toLowerCase() + "-" + pad(e.nrP));
+    const name = `Fotos/${fnSafe([proef, wat, "foto-" + e.j, tijd, l ? `X${Math.round(l.x)}_Y${Math.round(l.y)}` : "geen-locatie"].join("_"))}.jpg`;
+    out.push({ path: name, data: await photoWithGps(rec), date: t });
+  }
+  return out;
 }
 /* KD-exportscherm: keuze meetlocaties erbij */
 const _kdExport4 = kdExport;
@@ -588,31 +643,33 @@ kdExport = async function (m) {
   const pid = m.pids[0];
   const all = S.meas.filter(x => x.kind === "kd" && x.pids.includes(pid) && (x.kd.points || []).length);
   const n = all.flatMap(x => x.kd.points).filter(p => typeof p.lat === "number" || typeof p.x === "number").length;
+  const nf = all.flatMap(x => x.kd.points).reduce((t, p) => t + (p.photos || []).length, 0) + all.reduce((t, x) => t + (x.kd.uitv || []).length, 0);
   const div = document.createElement("div");
-  div.innerHTML = `<label class="check card" style="margin:0 0 8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="kxL" ${n && S.settings.kdLoc !== false ? "checked" : ""} style="margin-top:3px"><span><b>Meetlocaties erbij</b><br><span class="meta">${n ? `Kaart (PDF) met de ${n} meetpunten, groen = voldoet, rood = voldoet niet, plus coördinaten in RD.` : "Nog geen meetpunten met een locatie."}</span></span></label><div id="kxBox" class="${n && S.settings.kdLoc !== false ? "" : "hidden"}">${locOptsHtml("kl")}</div>`;
+  div.innerHTML = `<label class="check card" style="margin:0 0 8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="kxL" ${(n || nf) && S.settings.kdLoc !== false ? "checked" : ""} style="margin-top:3px"><span><b>Kaart en fotobladen (PDF)</b><br><span class="meta">${n || nf ? `${n ? `Kaart met de ${n} meetpunten (groen = voldoet, rood = voldoet niet), coördinaten in RD` : "Geen meetpunten met een locatie"}${nf ? ` en ${nf} foto${nf > 1 ? "'s" : ""} op fotobladen, 4 per blad` : ""}.` : "Nog geen meetpunten met een locatie of foto's."}</span></span></label><div id="kxBox" class="${(n || nf) && S.settings.kdLoc !== false ? "" : "hidden"}">${locOptsHtml("kl")}</div>`;
   go.closest(".actions").before(div);
   locOptsMount("kl");
   $("#kxL").onchange = e => { S.settings.kdLoc = e.target.checked; $("#kxBox").classList.toggle("hidden", !e.target.checked); };
 };
-/* deliver tijdelijk onderscheppen: Excel/zip van de KD-export aanvullen met de kaart en de coördinaten */
+/* deliver tijdelijk onderscheppen: Excel/zip van de KD-export aanvullen met kaart, coördinaten, fotobladen en losse foto's */
 const _kdBuild4 = kdBuild;
 kdBuild = async function (m, mode, tpl, all) {
-  const list = mode === "werk" ? all : [m];
-  const set = kdLocSet(list.filter(x => (x.kd.points || []).length));
-  if (S.settings.kdLoc === false || !set.items.length) return _kdBuild4(m, mode, tpl, all);
+  const list = (mode === "werk" ? all : [m]).filter(x => (x.kd.points || []).length || (x.kd.uitv || []).length);
+  const set = kdLocSet(list);
+  const wantPdf = S.settings.kdLoc !== false && (set.items.length || set.photos.length);
+  if (!wantPdf && !set.photos.length) return _kdBuild4(m, mode, tpl, all);
   const realDeliver = deliver;
   let got = null;
   deliver = (blob, name) => { got = { blob, name }; };
   try { await _kdBuild4(m, mode, tpl, all); } finally { deliver = realDeliver; }
   if (!got) return;
-  toast("Kaart maken…");
+  toast(wantPdf ? "Kaart en fotobladen maken…" : "Foto's toevoegen…");
   try {
     const base = got.name.replace(/\.(xlsx|zip)$/i, "");
-    const extra = await locFiles(set, "Meetlocaties_" + base, locOpts());
     const z = new VWLib.Zip();
-    if (/\.zip$/i.test(got.name)) { const inner = await unzipXlsx(got.blob); inner.forEach(f => z.add(f.name, f.data)); }
+    if (/\.zip$/i.test(got.name)) { const inner = await unzipXlsx(got.blob); inner.filter(f => !/^Fotos\//.test(f.name)).forEach(f => z.add(f.name, f.data)); }
     else z.add(got.name, got.blob);
-    extra.forEach(f => z.add(f.path, f.data));
+    if (wantPdf) (await locFiles(set, "Meetlocaties_" + base, locOpts())).forEach(f => z.add(f.path, f.data));
+    (await kdPhotoFiles(set)).forEach(f => z.add(f.path, f.data, f.date));
     deliver(await z.blob(), base + ".zip");
   } catch (e) { console.error(e); toast("Kaart maken mislukt: " + e.message); deliver(got.blob, got.name); }
 };

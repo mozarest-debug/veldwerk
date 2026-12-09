@@ -245,11 +245,12 @@ function rASF(m) {
   $("#main").innerHTML = `${stepCard(m)}${headerCard(m)}
     <div class="sec">Metingen · ${k.points.length}${k.points.length > 80 ? " (max 80 in sjabloon)" : ""}</div>
     <div class="card">
-      <div style="display:flex;gap:8px"><input type="number" id="aIn" inputmode="numeric" placeholder="Dichtheid kg/m³" style="flex:1;font-size:20px;font-weight:800;border:2px solid var(--accent)"><button class="btn" id="aAdd" style="min-width:64px">+</button></div>
+      <div style="display:flex;gap:8px"><input type="number" id="aIn" inputmode="numeric" placeholder="Dichtheid kg/m³" style="flex:1;min-width:0;font-size:20px;font-weight:800;border:2px solid var(--accent)"><button class="btn ghost" id="aCam" style="min-width:52px;padding:12px" aria-label="Meting opslaan en foto maken">${I.cam}</button><button class="btn" id="aAdd" style="min-width:56px">+</button></div>
+      <div class="meta" style="margin-top:4px">Camera: meting opslaan en meteen een foto maken · leeg veld = foto bij de laatste meting</div>
       <div class="meta" id="aLive" style="margin-top:6px">${k.ref ? "" : "Vul de referentiedichtheid in bij Gegevens rapport om de verdichtingsgraad te zien."}</div>
       ${avg !== null ? `<div class="notice" style="margin:10px 0 0">Gemiddeld <b style="color:${avg < 97 || avg > 103 ? "var(--danger)" : "var(--ok)"}">${nl(avg, 1)} %</b> (eis 97–103)${avgHr !== null ? ` · holle ruimte ${nl(avgHr, 1)} %` : ""}</div>` : ""}
-      <table class="st" style="margin-top:6px"><thead><tr><th>#</th><th class="r">kg/m³</th><th class="r">VG %</th><th class="r">HR %</th></tr></thead><tbody>
-      ${k.points.map((p, i) => { const c = cs[i]; return `<tr class="click" data-ap="${i}"><td><b>${p.nr}</b></td><td class="r num"><b>${esc(p.d)}</b></td><td class="r num">${c.vg !== null ? `<span style="color:${c.vg < 97 || c.vg > 103 ? "var(--danger)" : "var(--ok)"};font-weight:800">${nl(c.vg, 1)}</span>` : "–"}</td><td class="r num">${nl(c.hr, 1)}</td></tr>`; }).reverse().join("") || `<tr><td colspan="4" class="empty">Nog geen metingen.</td></tr>`}
+      <table class="st" style="margin-top:6px"><thead><tr><th>#</th><th class="r">kg/m³</th><th class="r">VG %</th><th class="r">HR %</th><th class="r" aria-label="Foto's"></th></tr></thead><tbody>
+      ${k.points.map((p, i) => { const c = cs[i]; return `<tr class="click" data-ap="${i}"><td><b>${p.nr}</b></td><td class="r num"><b>${esc(p.d)}</b></td><td class="r num">${c.vg !== null ? `<span style="color:${c.vg < 97 || c.vg > 103 ? "var(--danger)" : "var(--ok)"};font-weight:800">${nl(c.vg, 1)}</span>` : "–"}</td><td class="r num">${nl(c.hr, 1)}</td><td class="r">${(p.photos || []).length ? `<span class="pill warn" style="padding:2px 7px">${I.cam.replace(/width="\d+" height="\d+"/, 'width="12" height="12"')} ${p.photos.length}</span>` : ""}</td></tr>`; }).reverse().join("") || `<tr><td colspan="5" class="empty">Nog geen metingen.</td></tr>`}
       </tbody></table></div>
     <div class="sec">Uitvoering</div>
     <div class="card click" id="aDet" style="cursor:pointer"><div class="meta" style="line-height:1.6;color:var(--ink)">
@@ -258,6 +259,8 @@ function rASF(m) {
       Walsen: ${esc([k.machines.afwerk, k.machines.wals1, k.machines.wals2, k.machines.wals3].filter(Boolean).join(" · ") || "–")}<br>
       Controlevragen: ${nQ} van ${ONDERLAAG_Q.length + ASFALT_Q.length} beantwoord (optioneel)</div>
       <div style="margin-top:8px"><span class="mini btn ghost">Bewerk uitvoering ›</span></div></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="tx"><b>Foto's uitvoering</b><small>afwerker, walsen, naden · los van een meting</small></div><button class="mini" id="aUcam">${I.cam} Foto</button></div>
+      ${(k.uitv || []).length ? `<div class="thumbs">${k.uitv.map(id => `<div class="thumb" data-uv="${id}"><img data-ph="${id}" alt="Foto uitvoering"></div>`).join("")}</div>` : ""}</div>
     <button class="btn ghost block" id="kdExp" style="margin-top:12px">${I.share} Exporteer Excel</button>
     <div class="actions"><button class="btn ghost" data-act="renamemeas">Naam wijzigen</button><button class="btn danger" data-act="delmeas">Verwijder</button></div>`;
   $("#kdEd").onclick = () => kdHeaderSheet(m);
@@ -265,24 +268,42 @@ function rASF(m) {
   $("#kdExp").onclick = () => kdExport(m);
   const live = () => { const c = asfCalc(k, $("#aIn").value); if (k.ref) $("#aLive").textContent = c.vg !== null ? `Verdichtingsgraad ${nl(c.vg, 1)} %${c.hr !== null ? " · holle ruimte " + nl(c.hr, 1) + " %" : ""}` : ""; };
   $("#aIn").addEventListener("input", live);
+  fillThumbs($("#main"));
+  const snap = (arr, after) => { pendingPhotoNote = { draft: { photos: arr }, draw: () => { save(); after(); }, source: "camera" }; $("#camIn").value = ""; $("#camIn").click(); };
+  $("#aUcam").onclick = () => { k.uitv = k.uitv || []; snap(k.uitv, render); };
+  $$("[data-uv]").forEach(t => t.onclick = () => photoViewer(t.dataset.uv, { onRemove: async () => { k.uitv = k.uitv.filter(x => x !== t.dataset.uv); await DB.photoDel(t.dataset.uv); save(); closeSheet(); render(); }, onBack: () => { closeSheet(); } }));
+  $("#aCam").onclick = () => {
+    if (nv($("#aIn").value) !== null) { const p = add(); if (p) snap(p.photos, render); return; }
+    const p = k.points[k.points.length - 1]; if (!p) return toast("Vul eerst een dichtheid in");
+    p.photos = p.photos || []; snap(p.photos, render);
+  };
   const add = () => {
     const v = nv($("#aIn").value); if (v === null) return toast("Vul de dichtheid in");
-    const p = { id: uid("ap"), nr: k.points.length + 1, d: String(Math.round(v)), at: nowISO(), lat: null, lng: null };
+    const p = { id: uid("ap"), nr: k.points.length + 1, d: String(Math.round(v)), at: nowISO(), lat: null, lng: null, photos: [] };
     k.points.push(p); if (!m.steps.gemeten) m.steps.gemeten = nowISO(); save();
     getPos({ maximumAge: 30000 }).then(pos => { p.lat = pos.lat; p.lng = pos.lng; save(); if (!k.weer.alg) fetchWeather(m, false); }).catch(() => { });
     render(); setTimeout(() => { const i = $("#aIn"); if (i) i.focus(); }, 30);
+    return p;
   };
   $("#aAdd").onclick = add;
   $("#aIn").addEventListener("keydown", e => { if (e.key === "Enter") add(); });
-  $$("[data-ap]").forEach(r => r.onclick = () => {
-    const i = +r.dataset.ap, p = k.points[i];
+  const apSheet = i => {
+    const p = k.points[i]; p.photos = p.photos || [];
     openSheet(`<h3>Meting ${p.nr}</h3><label class="l" for="apD">Dichtheid in situ (kg/m³)</label><input type="number" id="apD" value="${esc(p.d)}" inputmode="numeric">
       <div class="meta" style="margin-top:6px">${new Date(p.at).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}${typeof p.lat === "number" ? " · GPS " + fmtLL(p.lat, p.lng) : ""}</div>
+      <label class="l">Foto's</label>
+      <div class="thumbs" style="margin-top:0">${p.photos.map(id => `<div class="thumb" data-vp="${id}"><img data-ph="${id}" alt="Foto"></div>`).join("")}
+        <button class="thumb" id="apCam" style="border:1.5px dashed var(--line2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:800;font-size:13px;background:var(--bg)">${I.cam}Camera</button></div>
       <div class="actions"><button class="btn danger" id="apDel">Verwijder</button><button class="btn" id="apOk">Opslaan</button></div>`, () => {
+      fillThumbs(sheet);
+      const keepD = () => { const v = nv($("#apD").value); if (v !== null) p.d = String(Math.round(v)); };
+      $("#apCam").onclick = () => { keepD(); snap(p.photos, () => apSheet(i)); };
+      $$("#sheet [data-vp]").forEach(t => t.onclick = () => { keepD(); photoViewer(t.dataset.vp, { onRemove: async () => { p.photos = p.photos.filter(x => x !== t.dataset.vp); await DB.photoDel(t.dataset.vp); save(); apSheet(i); }, onBack: () => apSheet(i) }); });
       $("#apOk").onclick = () => { const v = nv($("#apD").value); if (v === null) return toast("Vul de dichtheid in"); p.d = String(Math.round(v)); save(); closeSheet(); render(); };
-      $("#apDel").onclick = () => confirmSheet(`meting ${p.nr}`, () => { k.points.splice(i, 1); k.points.forEach((x, j) => x.nr = j + 1); save(); closeSheet(); render(); });
+      $("#apDel").onclick = () => confirmSheet(`meting ${p.nr}`, async () => { for (const id of p.photos) await DB.photoDel(id); k.points.splice(i, 1); k.points.forEach((x, j) => x.nr = j + 1); save(); closeSheet(); render(); });
     });
-  });
+  };
+  $$("[data-ap]").forEach(r => r.onclick = () => apSheet(+r.dataset.ap));
   injectMeasTasks(m);
   setFab(null);
 }
