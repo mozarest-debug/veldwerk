@@ -352,8 +352,9 @@ async function locPdf(set) {
   const font = (x, sz, w) => { x.font = `${w || 400} ${sz}px ${st.font}`; };
   const head = (x, W, title, sub) => {
     x.fillStyle = st.band; x.fillRect(0, 0, W, 16); x.fillStyle = st.line; x.fillRect(0, 16, W, 1.2);
-    x.fillStyle = "#fff"; font(x, 6.2, 700); x.textBaseline = "middle"; x.fillText(title, 10, 6.6);
-    font(x, 3.4, 400); x.fillText(sub || "", 10, 12); x.textAlign = "right"; font(x, 4.2, 700); x.fillText(st.brand, W - 10, 8); x.textAlign = "left";
+    font(x, 4.2, 700); const bw = x.measureText(st.brand).width + 8;
+    x.fillStyle = "#fff"; font(x, 6.2, 700); x.textBaseline = "middle"; x.fillText(clip(x, title, W - 20 - bw), 10, 6.6);
+    font(x, 3.4, 400); x.fillText(clip(x, sub || "", W - 20 - bw), 10, 12); x.textAlign = "right"; font(x, 4.2, 700); x.fillText(st.brand, W - 10, 8); x.textAlign = "left";
   };
   const foot = (x, W, H, txt, pg) => { x.fillStyle = "#666"; font(x, 2.6); x.textBaseline = "alphabetic"; x.fillText(txt, 10, H - 6); x.textAlign = "right"; x.fillText(pg, W - 10, H - 6); x.textAlign = "left"; };
   const items = set.items, pages = [];
@@ -460,18 +461,27 @@ async function locPdf(set) {
   for (let f = 0; f < fotos.length; f += 6) {
     const F = mk(210, 297); F.kind = "foto"; pages.push(F);
     head(F.x, 210, set.photoTitle || "Foto's", set.sub);
-    const cw = 92, ch = 82, gx = (210 - 2 * cw) / 3, y0 = 24;
+    const cw = 92, ch = 83, gx = (210 - 2 * cw) / 3, y0 = 24;
+    /* eerst alle bijschriften van dit blad bepalen: één balkhoogte per blad, zodat alles gelijk staat */
+    const cells = [];
+    for (let j = 0; j < 6 && f + j < fotos.length; j++) {
+      const e = fotos[f + j]; let rec = null; try { rec = await DB.photoGet(e.id); } catch (er) { }
+      const [l1, l2] = e.cap(rec); font(F.x, 2.9, 700); const w1 = wrap(F.x, l1, cw - 4); font(F.x, 2.5); const w2 = wrap(F.x, l2, cw - 4);
+      cells.push({ e, rec, w1, w2 });
+    }
+    const bh = Math.max(...cells.map(c => 2.2 + c.w1.length * 3.5 + c.w2.length * 3.1)), boxH = ch - bh;
     for (let j = 0; j < 6 && f + j < fotos.length; j++) {
       const e = fotos[f + j], bx0 = gx + (j % 2) * (cw + gx), by0 = y0 + Math.floor(j / 2) * (ch + 5);
-      const x = F.x; x.fillStyle = "#F2F2F2"; x.fillRect(bx0, by0, cw, ch);
-      let rec = null, img = null;
-      try { rec = await DB.photoGet(e.id); if (rec) img = await createImageBitmap(rec.blob); } catch (er) { }
-      let ix = bx0, iy = by0, iw = cw, ih = ch;
-      if (img) { const r = Math.min(cw / img.width, ch / img.height); iw = img.width * r; ih = img.height * r; ix = bx0 + (cw - iw) / 2; iy = by0 + (ch - ih) / 2; x.drawImage(img, ix, iy, iw, ih); img.close && img.close(); }
-      else { x.fillStyle = "#999"; font(x, 3); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("foto niet gevonden", bx0 + cw / 2, by0 + ch / 2); x.textAlign = "left"; }
-      const [l1, l2] = e.cap(rec);
-      const bh = 10.5; x.fillStyle = set.style === "aw" ? "rgba(1,73,131,.88)" : "rgba(43,39,36,.85)"; x.fillRect(ix, iy + ih - bh, iw, bh);
-      x.fillStyle = "#fff"; x.textBaseline = "alphabetic"; font(x, 2.9, 700); x.fillText(clip(x, l1, iw - 4), ix + 2, iy + ih - bh + 4.3); font(x, 2.5); x.fillText(clip(x, l2, iw - 4), ix + 2, iy + ih - bh + 8.6);
+      const x = F.x, { rec, w1, w2 } = cells[j];
+      let img = null; try { if (rec) img = await createImageBitmap(rec.blob); } catch (er) { }
+      x.fillStyle = "#F2F2F2"; x.fillRect(bx0, by0, cw, boxH);
+      let ix = bx0, iy = by0, iw = cw, ih = boxH;
+      if (img) { const r = Math.min(cw / img.width, boxH / img.height); iw = img.width * r; ih = img.height * r; ix = bx0 + (cw - iw) / 2; iy = by0 + (boxH - ih) / 2; x.drawImage(img, ix, iy, iw, ih); img.close && img.close(); }
+      else { x.fillStyle = "#999"; font(x, 3); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("foto niet gevonden", bx0 + cw / 2, by0 + boxH / 2); x.textAlign = "left"; }
+      x.fillStyle = set.style === "aw" ? "#014983" : "#2B2724"; x.fillRect(bx0, by0 + boxH, cw, bh);
+      x.fillStyle = "#fff"; x.textBaseline = "alphabetic"; let ty = by0 + boxH + 3.6;
+      font(x, 2.9, 700); w1.forEach(t => { x.fillText(t, bx0 + 2, ty); ty += 3.5; });
+      font(x, 2.5); w2.forEach(t => { x.fillText(t, bx0 + 2, ty - 0.3); ty += 3.1; });
       if (e.pin != null) {
         const col = e.ok === false ? "#B3261E" : e.ok === true ? "#2E7D32" : st.pin, px = ix + 5.5, py = iy + 5.5;
         x.beginPath(); x.arc(px, py, 3.6, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 0.6; x.strokeStyle = "#fff"; x.stroke();
@@ -486,6 +496,11 @@ async function locPdf(set) {
     else foot(p.x, 210, 297, `RD-coördinaten: benadering van de officiële transformatie (enkele dm), ruim binnen de GPS-nauwkeurigheid · gemaakt ${dtShort(nowISO())}`, pg);
   });
   return pdfFromCanvases(pages.map(p => ({ canvas: p.c, w: p.w, h: p.h })));
+}
+function wrap(x, s, w) {
+  const out = []; let cur = "";
+  for (const word of String(s || "").split(" ")) { const t = cur ? cur + " " + word : word; if (x.measureText(t).width <= w || !cur) cur = t; else { out.push(cur); cur = word; } }
+  if (cur) out.push(cur); return out.length ? out.map(l => clip(x, l, w)) : [""];
 }
 function clip(x, s, w) { s = String(s || ""); if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + "…").width > w) s = s.slice(0, -1); return s + "…"; }
 
@@ -607,10 +622,10 @@ function kdLocSet(list) {
       if (l) { pin = ++nr; items.push(Object.assign({}, l, { nr: pin, label: `${t === "p8" ? "P8" : t === "sk" ? "SK" : "ASF"} ${p.nr}`, wo: woCode(m.pids[0]), at: l.at || p.at, ok, vg, info, opm: p.opm || "", vak: p.vak || "", diepte: p.diepte ? p.diepte + (t === "sk" ? " m" : " cm") : "", hasPhoto: ph.length > 0 })); }
       const wat = t === "asf" ? `Meting ${p.nr}` : `Punt ${p.nr}`;
       const det = t === "p8" ? `vak ${p.vak || "–"} · ${p.diepte || "–"} cm` : t === "sk" ? `${p.diepte || "–"} m` : "";
-      ph.forEach((id, j) => photos.push({ id, pin, ok, proef, wat, nrP: p.nr, j: j + 1, n: ph.length, loc: l,
+      ph.forEach((id, j) => photos.push({ id, pin, ok, proef, wat, nrP: p.nr, j: j + 1, n: ph.length, loc: l, mname: m.name, code: (t === "asf" ? "M-" : "P-") + pad(p.nr),
         cap: rec => [[wat, vg !== null ? nl(vg, 1) + " %" : "", ok === false ? "voldoet niet" : "", rec ? hm(rec.taken) : "", ph.length > 1 ? `foto ${j + 1}/${ph.length}` : ""].filter(Boolean).join(" · "), [proef, det, xyTxt(l || recLoc(rec))].filter(Boolean).join(" · ")] }));
     });
-    (k.uitv || []).forEach((id, j) => photos.push({ id, pin: null, proef, wat: "Uitvoering", j: j + 1, uitv: true,
+    (k.uitv || []).forEach((id, j) => photos.push({ id, pin: null, proef, wat: "Uitvoering", j: j + 1, uitv: true, mname: m.name, code: "U",
       cap: rec => [["Uitvoering", rec ? hm(rec.taken) : ""].filter(Boolean).join(" · "), [proef, xyTxt(recLoc(rec))].join(" · ")] }));
   }
   const k0 = list[0].kd;
@@ -627,10 +642,8 @@ async function kdPhotoFiles(set) {
   const out = [];
   for (const e of set.photos) {
     const rec = await DB.photoGet(e.id); if (!rec) continue;
-    const l = e.loc || recLoc(rec), t = new Date(rec.taken), tijd = pad(t.getHours()) + pad(t.getMinutes());
-    const proef = e.proef.replace(/\s+/g, "-");
-    const wat = e.uitv ? "uitvoering" : (e.wat.split(" ")[0].toLowerCase() + "-" + pad(e.nrP));
-    const name = `Fotos/${fnSafe([proef, wat, "foto-" + e.j, tijd, l ? `X${Math.round(l.x)}_Y${Math.round(l.y)}` : "geen-locatie"].join("_"))}.jpg`;
+    const t = new Date(rec.taken);
+    const name = `Fotos/${fnSafe(e.mname).replace(/\s+/g, "_")}_${e.code}_F${e.j}.jpg`;
     out.push({ path: name, data: await photoWithGps(rec), date: t });
   }
   return out;
