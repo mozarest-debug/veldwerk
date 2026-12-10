@@ -378,7 +378,7 @@ kdExport = async function (m) {
   if (mode === "werk" && types.length < 2) mode = "deel";
   const opt = (v, title, sub) => `<label class="check card" style="margin:0 0 8px;align-items:flex-start;cursor:pointer"><input type="radio" name="xm" value="${v}" ${mode === v ? "checked" : ""} style="margin-top:3px"><span><b>${title}</b><br><span class="meta">${sub}</span></span></label>`;
   openSheet(`<h3>Exporteren naar Excel</h3><p class="lead">${esc(m.name)}</p>
-    ${opt("deel", "Alleen de bladen van " + TYPENAAM[t], t === "asf" ? "Voorblad en de asfaltbladen. Kleiner en overzichtelijk." : t === "sk" ? "Voorblad, MPD, Invoer en Rapportage SK1, schets en foto's." : "Voorblad, MPD, proef 8, EPD, schets en foto's.")}
+    ${opt("deel", "Alleen de bladen van " + TYPENAAM[t], t === "asf" ? "Voorblad en de asfaltbladen. Kleiner en overzichtelijk." : t === "sk" ? "Voorblad, steekringbladen, schets en foto's." : "Voorblad, MPD, proef 8, EPD, schets en foto's.")}
     ${opt("vol", "Volledig sjabloon", "Alle bladen, alleen die van " + TYPENAAM[t] + " ingevuld.")}
     ${types.length > 1 ? opt("werk", "Alles van " + esc(pnr(pid)) + " in één rapport", "Samen met de andere KD-metingen op deze werkorder: " + types.map(x => TYPENAAM[x]).join(", ") + ".") : ""}
     <div class="meta" style="margin:2px 0 6px">De keuze wordt onthouden voor de volgende keer.</div>
@@ -498,6 +498,7 @@ async function kdBuild(m, mode, tpl, all) {
   toast("Excel maken…");
   try {
     const files0 = await unzipXlsx(tpl), sheets = sheetMap(files0);
+    if (typeof kdBuildNieuw === "function" && KDN.isNew(n => sheets.some(s => s.name.trim() === n))) return await kdBuildNieuw(m, mode, all, files0, sheets);
     const has = n => sheets.some(s => s.name.trim() === n.trim());
     const edits = {}, warn = [];
     const put = (sheetName, ref, val) => { const sh = sheets.find(s => s.name.trim() === sheetName.trim()); if (!sh) return false; (edits[sh.path] = edits[sh.path] || []).push([ref, val]); return true; };

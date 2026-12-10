@@ -218,12 +218,12 @@ settingsSheet = async function () {
     const f = e.target.files[0]; if (!f) return;
     try {
       const files = await unzipXlsx(f); const names = sheetMap(files).map(s => s.name.trim());
-      if (!names.includes("Invoer proef 8") || !names.includes("Voorblad")) throw new Error("tabbladen Voorblad / Invoer proef 8 niet gevonden");
+      if (!names.includes("Voorblad") || !(names.includes("Invoer proef 8") || names.includes("Proef 8-1 invoer"))) throw new Error("dit lijkt geen KD-sjabloon (tabbladen Voorblad en proef 8 niet gevonden)");
       await DB.set("kdTemplate", f.slice(0, f.size, f.type)); S.settings.kdTplName = f.name; save();
       toast("Sjabloon ingeladen"); settingsSheet();
     } catch (err) { toast("Geen geldig sjabloon: " + err.message); }
   };
-  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.7";
+  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.8";
 };
 
 /* =================== KWALITEITSDIENST =================== */
