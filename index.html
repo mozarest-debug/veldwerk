@@ -875,7 +875,8 @@ $("#camIn").addEventListener("change", e => handlePhotos([...e.target.files], "c
 $("#galIn").addEventListener("change", e => handlePhotos([...e.target.files], "galerij"));
 async function photoViewer(id, o = {}) {
   const p = await DB.photoGet(id); if (!p) return;
-  const u = await photoURL(id, true);
+  const u = URL.createObjectURL(p.blob); // grote foto alleen zolang de viewer open is
+  sheetCleanup.push(() => { const im = sheet.querySelector(".viewer img"); if (im) im.removeAttribute("src"); setTimeout(() => URL.revokeObjectURL(u), 0); });
   const src = { exif: "uit de foto zelf", "app-gps": "door de app vastgelegd", none: "onbekend" }[p.locSource] || "";
   openSheet(`<div class="viewer"><img src="${u}" alt="Foto"></div>
     <div class="meta num" style="margin-top:10px;line-height:1.6">Gemaakt: ${dtShort(p.taken)}<br>Locatie: ${typeof p.lat === "number" ? `${fmtLL(p.lat, p.lng)}${p.acc ? " ±" + Math.round(p.acc) + " m" : ""} (${src})` : "geen"}<br>Bestand: ${esc(p.name)}</div>
