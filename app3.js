@@ -399,7 +399,7 @@ function kdFill(m, put, has, warn) {
       const sh = p8[Math.floor(i / 10)], c = cols[i % 10];
       if (!sh) { warn.push(`punt ${p.nr} past niet in het sjabloon`); return; }
       put(sh, c + "6", p.vak); put(sh, c + "9", numOr(p.diepte)); put(sh, c + "10", numOr(p.rhon));
-      const r = nv(p.ref) ?? nv(k.mpd); if (r) put(sh, c + "15", Math.round(r));
+      const r = nv(p.ref) ?? nv(k.mpd); if (r) put(sh, c + "15", r);
       const b = nv(p.wBak), wn = nv(p.wNat), wd = nv(p.wDroog);
       if (b !== null && wn !== null && wd !== null) { put(sh, c + "27", wn); put(sh, c + "28", wd); put(sh, c + "29", b); }
       else if (nv(p.vochtT) !== null) put(sh, c + "11", nv(p.vochtT));
@@ -421,7 +421,7 @@ function kdFill(m, put, has, warn) {
       if (p && nv(p.droog) === null) warn.push(`steekring punt ${p.nr} zonder droog gewicht is niet opgenomen`);
       if (!p || nv(p.droog) === null) { ["D", "E", "F", "N"].forEach(c => put(sh, c + r, "")); continue; }
       put(sh, "D" + r, nv(p.pan) ?? ""); put(sh, "E" + r, nv(p.nat) ?? ""); put(sh, "F" + r, nv(p.droog) ?? "");
-      const mp = nv(p.mpd) ?? nv(k.mpd); if (mp) put(sh, "K" + r, Math.round(mp));
+      const mp = nv(p.mpd) ?? nv(k.mpd); if (mp) put(sh, "K" + r, mp);
       put(sh, "N" + r, nv(p.diepte) ?? "");
     }
     if (ref.length > 10) warn.push("alleen de eerste 10 steekringpunten passen in het sjabloon");

@@ -111,7 +111,7 @@ function kdnFill(list, put, warn) {
         put(sh, c + "9", p.vak || ""); put(sh, c + "10", nv(p.rhon) ?? ""); put(sh, c + "11", nv(p.diepte) ?? ""); put(sh, c + "12", nv(p.vochtT) ?? "");
         const b = nv(p.wBak), wn = nv(p.wNat), wd = nv(p.wDroog);
         if (b !== null && wn !== null && wd !== null) { put(sh, c + "14", b); put(sh, c + "15", wn); put(sh, c + "16", wd); }
-        const r = nv(p.ref) ?? nv(k.mpd); if (r) put(sh, c + "21", Math.round(r));
+        const r = nv(p.ref) ?? nv(k.mpd); if (r) put(sh, c + "21", r);
       });
       for (let s = 0; s < cnt.p8; s++) {   // meetvakken per set
         const vakken = [...new Set(ref.slice(s * 10, s * 10 + 10).map(p => p.vak).filter(Boolean))].slice(0, 4);
@@ -127,13 +127,13 @@ function kdnFill(list, put, warn) {
     } else if (t === "sk") {
       const sh = "Steekring invoer"; cnt.sk = 1;
       put(sh, "D8", k.materiaal || ""); put(sh, "D9", k.ring || ""); const vol = nv((k.rings || {})[k.ring]); if (vol) put(sh, "D10", vol);
-      if (nv(k.mpd)) put(sh, "J8", Math.round(nv(k.mpd)));
+      if (nv(k.mpd)) put(sh, "J8", nv(k.mpd));
       if (nv(k.eisInd)) put(sh, "J9", nv(k.eisInd)); if (nv(k.eisGem)) put(sh, "J10", nv(k.eisGem));
       if (ref.length > 10) warn.push("alleen de eerste 10 steekringpunten passen in het sjabloon");
       ref.slice(0, 10).forEach((p, i) => {
         const r = 16 + i;
         put(sh, "C" + r, nv(p.diepte) ?? ""); put(sh, "D" + r, nv(p.pan) ?? ""); put(sh, "E" + r, nv(p.nat) ?? ""); put(sh, "F" + r, nv(p.droog) ?? "");
-        const mp = nv(p.mpd); if (mp) put(sh, "K" + r, Math.round(mp));
+        const mp = nv(p.mpd); if (mp) put(sh, "K" + r, mp);
       });
     } else {
       const sh = "Asfalt-1 invoer";
