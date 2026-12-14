@@ -826,14 +826,14 @@ async function makeThumb(blob) {
   try {
     const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
     const s = 360 / Math.max(bmp.width, bmp.height); const w = Math.round(bmp.width * Math.min(1, s)), h = Math.round(bmp.height * Math.min(1, s));
-    const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(bmp, 0, 0, w, h);
-    return await new Promise(r => c.toBlob(r, "image/jpeg", .78));
+    const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(bmp, 0, 0, w, h); bmp.close && bmp.close();
+    const t = await new Promise(r => c.toBlob(r, "image/jpeg", .78)); c.width = c.height = 0; return t;
   } catch (e) {
     try {
       const url = URL.createObjectURL(blob); const img = new Image(); img.src = url; await img.decode();
       const s = 360 / Math.max(img.naturalWidth, img.naturalHeight); const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * Math.min(1, s)); c.height = Math.round(img.naturalHeight * Math.min(1, s));
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      return await new Promise(r => c.toBlob(r, "image/jpeg", .78));
+      const t = await new Promise(r => c.toBlob(r, "image/jpeg", .78)); c.width = c.height = 0; return t;
     } catch (e2) { return null; }
   }
 }

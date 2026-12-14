@@ -318,7 +318,13 @@ async function hourlyWeather(lat, lng, day) {
 }
 
 /* ---------- PDF (pagina's als JPEG) ---------- */
-async function pdfFromCanvases(pages) { // pages: [{canvas, w, h}] w/h in pt
+/* canvas → JPEG-bytes; daarna het canvas vrijgeven (iPhone: canvasgeheugen is krap en wordt anders pas laat opgeruimd) */
+async function canvasJpg(c, q = 0.9) {
+  const b = await new Promise(r => c.toBlob(r, "image/jpeg", q));
+  const u = new Uint8Array(await b.arrayBuffer()); freeCanvas(c); return u;
+}
+function freeCanvas(c) { try { c.width = 0; c.height = 0; } catch (e) { } }
+async function pdfFromCanvases(pages) { // pages: [{canvas, w, h}] of [{jpg, pw, ph, w, h}]; w/h in pt
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
   const push = x => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
   const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); body(); push(`\nendobj\n`); };
@@ -328,11 +334,11 @@ async function pdfFromCanvases(pages) { // pages: [{canvas, w, h}] w/h in pt
   obj(2, () => push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`));
   for (let i = 0; i < n; i++) {
     const p = pages[i], pn = 3 + i * 3;
-    const jpg = new Uint8Array(await (await new Promise(r => p.canvas.toBlob(r, "image/jpeg", 0.9))).arrayBuffer());
+    const jpg = p.jpg || await canvasJpg(p.canvas), pw = p.pw || p.canvas.width, ph = p.ph || p.canvas.height;
     const cs = `q ${p.w} 0 0 ${p.h} 0 0 cm /Im0 Do Q`;
     obj(pn, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.w} ${p.h}] /Resources << /XObject << /Im0 ${pn + 2} 0 R >> >> /Contents ${pn + 1} 0 R >>`));
     obj(pn + 1, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
-    obj(pn + 2, () => { push(`<< /Type /XObject /Subtype /Image /Width ${p.canvas.width} /Height ${p.canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); push(jpg); push("\nendstream"); });
+    obj(pn + 2, () => { push(`<< /Type /XObject /Subtype /Image /Width ${pw} /Height ${ph}/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); push(jpg); push("\nendstream"); });
   }
   const xref = len, total = 3 + n * 3;
   push(`xref\n0 ${total}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join(""));
@@ -401,7 +407,7 @@ async function locPdf(set) {
   m.fillStyle = "#1d1d1d"; m.beginPath(); m.moveTo(nx, ny + 0.5 * ppm); m.lineTo(nx + 2.2 * ppm, ny + 6 * ppm); m.lineTo(nx, ny + 4.8 * ppm); m.lineTo(nx - 2.2 * ppm, ny + 6 * ppm); m.closePath(); m.fill();
   m.textAlign = "center"; m.font = `700 ${2.3 * ppm}px ${st.font}`; m.fillText("N", nx, ny + 7.6 * ppm);
   if (missing) { m.textAlign = "center"; m.fillStyle = "rgba(255,255,255,.85)"; m.fillRect(mc.width / 2 - 60 * ppm, 3 * ppm, 120 * ppm, 6 * ppm); m.fillStyle = "#B3261E"; m.font = `700 ${2.6 * ppm}px ${st.font}`; m.fillText(`${missing} kaarttegel${missing > 1 ? "s" : ""} niet geladen (geen internet?)`, mc.width / 2, 6 * ppm); }
-  x.drawImage(mc, MX, MY, MW, MH); x.strokeStyle = "#999"; x.lineWidth = 0.25; x.strokeRect(MX, MY, MW, MH);
+  x.drawImage(mc, MX, MY, MW, MH); freeCanvas(mc); x.strokeStyle = "#999"; x.lineWidth = 0.25; x.strokeRect(MX, MY, MW, MH);
   // legenda rechts
   const LX = MX + MW + 6, LW = 297 - LX - 10;
   x.fillStyle = st.head; font(x, 3.8, 700); x.textBaseline = "alphabetic"; x.fillText("Meetlocaties", LX, MY + 4);
@@ -458,8 +464,19 @@ async function locPdf(set) {
   }
   /* fotobladen: 6 per A4, bijschrift op de foto */
   const fotos = set.photos || [];
+  /* elk blad meteen naar JPEG en het canvas vrijgeven: zo staat er nooit meer dan één fotoblad in het geheugen (iPhone) */
+  const total = pages.length + Math.ceil(fotos.length / 6), done = [];
+  const fin = async p => {
+    const i = done.length, pg = `blad ${i + 1} van ${total}`;
+    if (p.kind === "kaart") foot(p.x, 297, 210, `Achtergrond: ${{ luchtfoto: "PDOK Luchtfoto Actueel ortho HR", kaart: "PDOK BRT-Achtergrondkaart", gecombineerd: "PDOK Luchtfoto + BRT-Achtergrondkaart" }[set.layer || "luchtfoto"]} · coördinaten RD New (EPSG:28992), bepaald met telefoon-GPS (gemiddeld) of op de luchtfoto · gemaakt ${dtShort(nowISO())}`, pg);
+    else if (p.kind === "foto") foot(p.x, 210, 297, `Nummer op de foto = nummer op de kaart · originele foto's in de map Fotos · gemaakt ${dtShort(nowISO())}`, pg);
+    else foot(p.x, 210, 297, `RD-coördinaten: benadering van de officiële transformatie (enkele dm), ruim binnen de GPS-nauwkeurigheid · gemaakt ${dtShort(nowISO())}`, pg);
+    const pw = p.c.width, ph = p.c.height;
+    done.push({ jpg: await canvasJpg(p.c), pw, ph, w: p.w, h: p.h });
+  };
+  for (const p of pages) await fin(p);
   for (let f = 0; f < fotos.length; f += 6) {
-    const F = mk(210, 297); F.kind = "foto"; pages.push(F);
+    const F = mk(210, 297); F.kind = "foto";
     head(F.x, 210, set.photoTitle || "Foto's", set.sub);
     const cw = 92, ch = 83, gx = (210 - 2 * cw) / 3, y0 = 24;
     /* eerst alle bijschriften van dit blad bepalen: één balkhoogte per blad, zodat alles gelijk staat */
@@ -488,14 +505,9 @@ async function locPdf(set) {
         x.fillStyle = "#fff"; font(x, String(e.pin).length > 2 ? 2.4 : 3, 700); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(e.pin), px, py + 0.15); x.textAlign = "left";
       }
     }
+    await fin(F);
   }
-  pages.forEach((p, i) => {
-    const pg = `blad ${i + 1} van ${pages.length}`;
-    if (p.kind === "kaart") foot(p.x, 297, 210, `Achtergrond: ${{ luchtfoto: "PDOK Luchtfoto Actueel ortho HR", kaart: "PDOK BRT-Achtergrondkaart", gecombineerd: "PDOK Luchtfoto + BRT-Achtergrondkaart" }[set.layer || "luchtfoto"]} · coördinaten RD New (EPSG:28992), bepaald met telefoon-GPS (gemiddeld) of op de luchtfoto · gemaakt ${dtShort(nowISO())}`, pg);
-    else if (p.kind === "foto") foot(p.x, 210, 297, `Nummer op de foto = nummer op de kaart · originele foto's in de map Fotos · gemaakt ${dtShort(nowISO())}`, pg);
-    else foot(p.x, 210, 297, `RD-coördinaten: benadering van de officiële transformatie (enkele dm), ruim binnen de GPS-nauwkeurigheid · gemaakt ${dtShort(nowISO())}`, pg);
-  });
-  return pdfFromCanvases(pages.map(p => ({ canvas: p.c, w: p.w, h: p.h })));
+  return pdfFromCanvases(done);
 }
 function wrap(x, s, w) {
   const out = []; let cur = "";
