@@ -127,16 +127,31 @@ const TILE = {
     kaart: { url: (z, x, y) => `https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/${z}/${x}/${y}.png`, max: 14 }
   },
   cache: new Map(),
+  MAX: 200, // zoveel tegels bewaren (iPhone: anders loopt het geheugen vol na een paar keer de luchtfoto openen)
   get(layer, z, x, y, redraw) {
     const key = `${layer}/${z}/${x}/${y}`; let t = this.cache.get(key);
     if (!t) {
-      t = { img: new Image(), ok: false, err: false }; this.cache.set(key, t);
+      t = { img: new Image(), ok: false, err: false, cb: redraw || null }; this.cache.set(key, t);
       t.img.crossOrigin = "anonymous";
-      t.img.onload = () => { t.ok = true; redraw && redraw(); };
-      t.img.onerror = () => { t.err = true; if (layer === "luchtfoto" && z > 15 && this.src.luchtfoto.max > 15) this.src.luchtfoto.max = 15; redraw && redraw(); };
+      // na laden de terugroep loslaten, anders houdt elke tegel de kaart vast waarin hij geladen werd
+      const klaar = () => { const cb = t.cb; t.cb = null; t.img.onload = t.img.onerror = null; cb && cb(); };
+      t.img.onload = () => { t.ok = true; klaar(); };
+      t.img.onerror = () => { t.err = true; if (layer === "luchtfoto" && z > 15 && this.src.luchtfoto.max > 15) this.src.luchtfoto.max = 15; klaar(); };
       t.img.src = this.src[layer].url(z, x, y);
+      this.trim();
+    } else {
+      if (redraw && !t.ok && !t.err) t.cb = redraw;
+      this.cache.delete(key); this.cache.set(key, t); // laatst gebruikt achteraan
     }
     return t;
+  },
+  /* alles loslaten: na het sluiten van de kaart en na een export (niets actief houden) */
+  clear() { const m = this.MAX; this.MAX = 0; this.trim(); this.MAX = m; },
+  trim() {
+    while (this.cache.size > this.MAX) {
+      const [k, t] = this.cache.entries().next().value; this.cache.delete(k);
+      t.cb = null; t.img.onload = t.img.onerror = null; t.img.removeAttribute("src");
+    }
   },
   /* teken laag op ctx; cx,cy = midden in RD, res = m per pixel, W,H in px. Geeft een belofte die wacht tot de tegels er zijn (max. ms). */
   draw(ctx, layer, cx, cy, res, W, H, opts = {}) {
@@ -190,7 +205,7 @@ async function mapPick(o) {
     <div class="actions"><button class="btn ghost" id="mpX">Annuleer</button><button class="btn" id="mpOk">Gebruik dit punt</button></div>`, () => {
     const cv = $("#mpC"), box = $("#mpBox"), ctx = cv.getContext("2d"); let W = 0, H = 0, dpr = Math.min(2, devicePixelRatio || 1), raf = 0;
     const draw = () => {
-      raf = 0; if (!document.body.contains(cv)) return;
+      raf = 0; if (!document.body.contains(cv)) { ro.disconnect(); freeCanvas(cv); return; }
       const r = box.getBoundingClientRect(); W = r.width; H = r.height;
       if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = "#e8e4de"; ctx.fillRect(0, 0, W, H);
@@ -199,6 +214,7 @@ async function mapPick(o) {
       $("#mpXY").textContent = `X ${rdNum(cx)} · Y ${rdNum(cy)}`;
     };
     const later = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    const ro = new ResizeObserver(later);
     const ptr = new Map(); let pinch = null;
     box.addEventListener("pointerdown", e => { box.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), res }; } });
     box.addEventListener("pointermove", e => {
@@ -215,7 +231,8 @@ async function mapPick(o) {
     $$("#mpL button").forEach(b => b.onclick = () => { layer = b.dataset.l; $$("#mpL button").forEach(x => x.classList.toggle("on", x === b)); later(); });
     $("#mpX").onclick = () => { closeSheet(); o.onCancel && o.onCancel(); };
     $("#mpOk").onclick = () => { const [lat, lng] = RD.toWgs(cx, cy); closeSheet(); o.onDone && o.onDone({ x: Math.round(cx * 100) / 100, y: Math.round(cy * 100) / 100, lat, lng, sigma: null, n: null, src: "luchtfoto", at: nowISO() }); };
-    new ResizeObserver(later).observe(box); later();
+    ro.observe(box); later();
+    sheetCleanup.push(() => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 1; freeCanvas(cv); TILE.clear(); });
   });
 }
 
@@ -407,7 +424,7 @@ async function locPdf(set) {
   m.fillStyle = "#1d1d1d"; m.beginPath(); m.moveTo(nx, ny + 0.5 * ppm); m.lineTo(nx + 2.2 * ppm, ny + 6 * ppm); m.lineTo(nx, ny + 4.8 * ppm); m.lineTo(nx - 2.2 * ppm, ny + 6 * ppm); m.closePath(); m.fill();
   m.textAlign = "center"; m.font = `700 ${2.3 * ppm}px ${st.font}`; m.fillText("N", nx, ny + 7.6 * ppm);
   if (missing) { m.textAlign = "center"; m.fillStyle = "rgba(255,255,255,.85)"; m.fillRect(mc.width / 2 - 60 * ppm, 3 * ppm, 120 * ppm, 6 * ppm); m.fillStyle = "#B3261E"; m.font = `700 ${2.6 * ppm}px ${st.font}`; m.fillText(`${missing} kaarttegel${missing > 1 ? "s" : ""} niet geladen (geen internet?)`, mc.width / 2, 6 * ppm); }
-  x.drawImage(mc, MX, MY, MW, MH); freeCanvas(mc); x.strokeStyle = "#999"; x.lineWidth = 0.25; x.strokeRect(MX, MY, MW, MH);
+  x.drawImage(mc, MX, MY, MW, MH); freeCanvas(mc); TILE.clear(); x.strokeStyle = "#999"; x.lineWidth = 0.25; x.strokeRect(MX, MY, MW, MH);
   // legenda rechts
   const LX = MX + MW + 6, LW = 297 - LX - 10;
   x.fillStyle = st.head; font(x, 3.8, 700); x.textBaseline = "alphabetic"; x.fillText("Meetlocaties", LX, MY + 4);

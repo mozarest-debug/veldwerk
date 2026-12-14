@@ -323,8 +323,11 @@ let ui = { projTab: "lijst", noteFilter: "alle", noteQ: "", taskFilter: "alle", 
 function go(name, extra, push = true) { if (push) back.push(view); view = Object.assign({ name }, extra || {}); render(); window.scrollTo(0, 0); }
 function goBack() { view = back.pop() || { name: "vandaag" }; render(); }
 const modal = $("#modal"), sheet = $("#sheet");
-function openSheet(html, mount) { sheet.innerHTML = html; modal.classList.add("open"); sheet.scrollTop = 0; if (mount) mount(); }
-function closeSheet() { modal.classList.remove("open"); sheet.innerHTML = ""; }
+/* sheetCleanup: wat een venster bij sluiten moet opruimen (kaart, GPS) */
+let sheetCleanup = [];
+function runSheetCleanup() { const l = sheetCleanup; sheetCleanup = []; l.forEach(f => { try { f(); } catch (e) { } }); }
+function openSheet(html, mount) { runSheetCleanup(); sheet.innerHTML = html; modal.classList.add("open"); sheet.scrollTop = 0; if (mount) mount(); }
+function closeSheet() { runSheetCleanup(); modal.classList.remove("open"); sheet.innerHTML = ""; }
 modal.addEventListener("click", e => { if (e.target === modal) closeSheet(); });
 const I = {
   back: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>`,

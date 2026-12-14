@@ -94,6 +94,7 @@ async function kdnMapImage(set) {
   leg.forEach(([cc, t], k) => { const yy = ly + (20 + k * 24) * u; m.beginPath(); m.arc(lx + 18 * u, yy, 8 * u, 0, 7); m.fillStyle = cc; m.fill(); m.fillStyle = "#1d1d1d"; m.textAlign = "left"; m.font = `400 ${13 * u}px Arial`; m.fillText(t, lx + 34 * u, yy); });
   m.fillStyle = "#666"; m.font = `400 ${10 * u}px Arial`; m.fillText({ luchtfoto: "PDOK luchtfoto", kaart: "PDOK BRT-kaart", gecombineerd: "PDOK luchtfoto + BRT" }[o.layer] + " · RD New", lx + 12 * u, ly + lh - 10 * u);
   if (missing) { m.textAlign = "center"; m.fillStyle = "rgba(255,255,255,.88)"; m.fillRect(W / 2 - 260 * u, 12 * u, 520 * u, 30 * u); m.fillStyle = "#B3261E"; m.font = `700 ${14 * u}px Arial`; m.fillText(`${missing} kaarttegel${missing > 1 ? "s" : ""} niet geladen (geen internet?)`, W / 2, 27 * u); }
+  TILE.clear();
   return { data: await canvasJpg(c, 0.88), w: W, h: H, missing };
 }
 
