@@ -34,6 +34,14 @@ async function bkLink() {
     return bkLinkC = { base: u.origin + "/api/veldwerk/", host: u.host, key: l.key };
   } catch (e) { return null; }
 }
+/* Een oude Clippy kent de back-up niet; de browser meldt dat net zo als "geen verbinding". De werkorderlijst bestaat al
+   sinds Clippy 1.9 en antwoordt ook zonder sleutel (403), dus daaraan is te zien of de Pi er wel is. */
+async function piWaarom(link, traag) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+  try { await fetch(link.base.replace("/api/veldwerk/", "/api/wo-lijst"), { cache: "no-store", signal: ac.signal }); return traag ? "De Pi antwoordt te langzaam. Probeer het zo nog eens." : "De Pi is bereikbaar, maar draait nog een oude Clippy. Voer op de Pi uit: clippy update"; }
+  catch (e) { return "De Pi is niet bereikbaar. Staat Tailscale aan?"; }
+  finally { clearTimeout(t); }
+}
 async function pi(link, path, o = {}) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), o.ms || 15000);
   try {
@@ -41,7 +49,7 @@ async function pi(link, path, o = {}) {
     if (r.ok) return o.blob ? await r.blob() : await r.json();
     let m = ""; try { m = (await r.json()).error; } catch (e) { }
     throw Object.assign(new Error(r.status === 404 && !m.includes("gevonden") ? "Werk eerst Clippy op de Pi bij" : r.status === 403 ? "De Pi weigert de sleutel. Open Clippy een keer." : m || "Fout op de Pi (" + r.status + ")"), { pi: r.status });
-  } catch (e) { throw e.pi ? e : new Error("De Pi is niet bereikbaar. Staat Tailscale aan?"); }
+  } catch (e) { if (e.pi) throw e; throw new Error(await piWaarom(link, ac.signal.aborted)); }
   finally { clearTimeout(t); }
 }
 async function bkManifest() {

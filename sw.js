@@ -1,6 +1,6 @@
 /* Veldwerk service worker: app werkt ook zonder internet.
    Verhoog VERSION bij elke nieuwe release. */
-const VERSION = "veldwerk-v1.9.0";
+const VERSION = "veldwerk-v1.9.1";
 const SHELL = ["./", "./index.html", "./lib.js", "./herstel.js", "./app2.js", "./app3.js", "./app4.js", "./app5.js", "./app6.js", "./native.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 
 self.addEventListener("install", e => {
