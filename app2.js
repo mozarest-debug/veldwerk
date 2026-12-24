@@ -180,8 +180,8 @@ rProjecten = function () {
 
 /* ---------- Delen ---------- */
 const _deliver = deliver;
-deliver = function (blob, name) {
-  _deliver(blob, name);
+deliver = function (blob, name, done) {
+  _deliver(blob, name, done);
   if (/\.(zip|xlsx|json)$/i.test(name)) {
     const sb = $("#shB"); if (sb) sb.remove();
     const p = document.createElement("div"); p.className = "notice"; p.style.marginTop = "12px";
@@ -223,7 +223,7 @@ settingsSheet = async function () {
       toast("Sjabloon ingeladen"); settingsSheet();
     } catch (err) { toast("Geen geldig sjabloon: " + err.message); }
   };
-  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.8";
+  const v = [...sheet.querySelectorAll(".meta")].pop(); if (v && /Veldwerk v/.test(v.textContent)) v.textContent = "Veldwerk v1.9";
 };
 
 /* =================== KWALITEITSDIENST =================== */
