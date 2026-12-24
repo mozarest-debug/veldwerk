@@ -51,6 +51,11 @@
     o.dayAt = Date.now();
     // voor de kennisbank in Clippy: werkorders met hun laatst gepinde locatie
     o.projs = S.projects.filter(p => !p.indirect && (p.locs || []).length).map(p => { const l = p.locs[p.locs.length - 1]; return { nr: woCode(p.id), name: p.name || "", lat: l.lat, lon: l.lng }; }).slice(0, 300);
+    // voor de werkpagina in Clippy: alle metingen van het laatste jaar met hun volgende stap
+    const jaar = new Date(Date.now() - 365 * 864e5).toISOString();
+    o.measAll = S.meas.filter(m => nextStep(m) || (m.steps.gemeten || m.created) >= jaar).sort((a, b) => (b.steps.gemeten || b.created).localeCompare(a.steps.gemeten || a.created)).slice(0, 250).map(m => {
+      const n = nextStep(m); return { id: m.id, ti: m.name, wn: m.pids.map(woCode).filter(Boolean), d: m.steps.gemeten ? dkey(m.steps.gemeten) : "", next: n ? n[0] : "", nextTi: n ? n[1] : "" };
+    });
     return o;
   }
   let last = "";
@@ -121,10 +126,11 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) doAction().then(() => nativeSync()); });
 
   // Exports: opslaan in Downloads/Veldwerk + delen via Android
-  deliver = function (blob, name) {
+  deliver = function (blob, name, done) {
     const mime = blob.type || "application/octet-stream";
     openSheet(`<h3>Opslaan…</h3><p class="lead">${esc(name)}</p>`);
     b64(blob).then(data => V.saveFile({ name, mime, data })).then(res => {
+      if (done) done();
       openSheet(`<h3>Export klaar</h3><p class="lead">${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB${res && res.saved ? "<br>Opgeslagen in Downloads/Veldwerk" : ""}</p>
         <div class="actions" style="flex-direction:column"><button class="btn" id="nShare">${I.share} Delen (mail, Teams, Drive…)</button><button class="btn ghost" data-act="close">Sluit</button></div>`, () => {
         $("#nShare").onclick = () => V.shareFile({ name, mime }).catch(e => toast(e.message || "Delen mislukt"));

@@ -161,6 +161,7 @@ textarea{resize:vertical;line-height:1.45}
 <input type="file" id="restoreIn" accept=".json,application/json" class="hidden">
 
 <script src="lib.js"></script>
+<script src="herstel.js"></script>
 <script>
 "use strict";
 /* =========================================================
@@ -351,14 +352,14 @@ const projOptions = (sel, opts = {}) => (opts.none ? `<option value="">${esc(opt
 function setTop(title, sub, opts = {}) {
   $("#top").innerHTML = `${opts.back ? `<button class="iconbtn" data-act="back" aria-label="Terug">${I.back}</button>` : ""}
     <div style="flex:1;min-width:0">${sub ? `<div class="sub">${esc(sub)}</div>` : ""}<h1>${esc(title)}</h1></div>
-    <div class="hbtns">${opts.right || ""}<button class="iconbtn" data-act="export" aria-label="Exporteren">${I.share}</button><button class="iconbtn" data-act="settings" aria-label="Instellingen">${I.gear}</button></div>`;
+    <div class="hbtns">${opts.bare ? "" : `${opts.right || ""}<button class="iconbtn" data-act="search" aria-label="Zoeken">${I.search}</button><button class="iconbtn" data-act="export" aria-label="Exporteren">${I.share}</button><button class="iconbtn" data-act="settings" aria-label="Instellingen">${I.gear}</button>`}</div>`;
 }
 function setFab(fn) { const f = $("#fab"); if (fn) { f.classList.remove("hidden"); f.onclick = fn; } else f.classList.add("hidden"); }
 function render() {
-  const root = { vandaag: "vandaag", projecten: "projecten", project: "projecten", meting: "projecten", notities: "notities", taken: "taken", uren: "uren", dagbewerken: "uren" }[view.name] || "vandaag";
+  const root = { vandaag: "vandaag", projecten: "projecten", project: "projecten", meting: "projecten", notities: "notities", taken: "taken", uren: "uren", dagbewerken: "uren", zoeken: "-", backup: "-", terugzetten: "-" }[view.name] || "vandaag";
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.nav === root));
   setFab(null);
-  ({ vandaag: rVandaag, projecten: rProjecten, project: rProject, meting: rMeting, notities: rNotities, taken: rTaken, uren: rUren, dagbewerken: rDagBewerken }[view.name] || rVandaag)();
+  ({ vandaag: rVandaag, projecten: rProjecten, project: rProject, meting: rMeting, notities: rNotities, taken: rTaken, uren: rUren, dagbewerken: rDagBewerken, zoeken: rZoek, backup: rBackup, terugzetten: rTerugzetten }[view.name] || rVandaag)();
   fillThumbs();
 }
 $("#nav").addEventListener("click", e => { const b = e.target.closest("[data-nav]"); if (!b) return; back.length = 0; view = { name: b.dataset.nav }; render(); window.scrollTo(0, 0); });
@@ -1141,42 +1142,21 @@ async function doExport(o) {
   else { const z = new VWLib.Zip(); files.forEach(f => z.add(f.path, f.data, f.date)); blob = await z.blob(); name = `Veldwerk_${label}_${stamp(nowISO())}.zip`; }
   deliver(blob, name);
 }
-function deliver(blob, name) {
+function deliver(blob, name, done) {
   const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
   const url = URL.createObjectURL(blob);
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
   openSheet(`<h3>Export klaar</h3><p class="lead">${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB</p>
     <div class="actions" style="flex-direction:column"><a class="btn" href="${url}" download="${esc(name)}" id="dlA">${I.share} Downloaden</a>${canShare ? `<button class="btn ghost" id="shB">Delen (mail, Drive, WhatsApp…)</button>` : ""}<button class="btn ghost" data-act="close">Sluit</button></div>`, () => {
-    if ($("#shB")) $("#shB").onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== "AbortError") toast("Delen lukt niet, gebruik Downloaden"); } };
-    $("#dlA").onclick = () => setTimeout(() => toast("Download gestart"), 300);
+    if ($("#shB")) $("#shB").onclick = async () => { try { await navigator.share({ files: [file], title: name }); if (done) done(); } catch (e) { if (e.name !== "AbortError") toast("Delen lukt niet, gebruik Downloaden"); } };
+    $("#dlA").onclick = () => { setTimeout(() => toast("Download gestart"), 300); if (done) done(); };
   });
 }
 
 /* ---------- Back-up ---------- */
 const b64 = async blob => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
 const unb64 = (s, type) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type }); };
-async function backup() {
-  toast("Back-up maken…");
-  const photos = await DB.photoAll();
-  const out = { app: "veldwerk", v: 1, made: nowISO(), state: S, photos: [] };
-  for (const p of photos) { const { blob, thumb, ...rest } = p; out.photos.push(Object.assign(rest, { data: await b64(blob) })); }
-  deliver(new Blob([JSON.stringify(out)], { type: "application/json" }), `Veldwerk_backup_${stamp(nowISO())}.json`);
-}
-async function restore(file) {
-  try {
-    const data = JSON.parse(await file.text());
-    if (data.app !== "veldwerk" || !data.state) throw new Error("Geen Veldwerk-back-up");
-    openSheet(`<h3>Back-up terugzetten?</h3><p class="lead">Back-up van ${dtShort(data.made)} met ${data.photos.length} foto's. Alles wat nu in de app staat wordt vervangen.</p>
-      <div class="actions"><button class="btn ghost" data-act="close">Annuleer</button><button class="btn danger" id="rY">Vervang alles</button></div>`, () => {
-      $("#rY").onclick = async () => {
-        $("#rY").disabled = true; await DB.photoClear(); urlCache.clear();
-        for (const p of data.photos) { const { data: d, ...rest } = p; rest.blob = unb64(d, p.type); rest.thumb = await makeThumb(rest.blob); await DB.photoPut(rest); }
-        S = Object.assign(DEFAULT(), data.state); S.settings = Object.assign(DEFAULT().settings, data.state.settings || {});
-        await DB.set("state", S); applyTheme(); closeSheet(); toast("Back-up teruggezet"); back.length = 0; go("vandaag", null, false);
-      };
-    });
-  } catch (e) { toast("Terugzetten mislukt: " + e.message); }
-}
+let backup, restore, rTerugzetten; // zie app6.js (scherm) en herstel.js (veilig wisselen)
 $("#restoreIn").addEventListener("change", e => { const f = e.target.files[0]; if (f) restore(f); });
 
 /* ---------- Instellingen ---------- */
@@ -1191,14 +1171,13 @@ async function settingsSheet() {
     <label class="check" style="margin-top:8px"><input type="checkbox" id="sRd" ${st.round ? "checked" : ""}> Dagstaat afronden op kwartieren</label>
     <label class="l" for="sTT">TickTick-mailadres (optioneel)</label><input type="email" id="sTT" value="${esc(st.ttMail)}" placeholder="todo+xxxx@mail.ticktick.com">
     <div class="q">Gegevens</div>
-    <div class="meta" style="margin-bottom:8px">Alles staat alleen op dit toestel. ${esc(est)}${persisted ? " · beschermd tegen opruimen" : ""}. Maak regelmatig een back-up.</div>
-    <div class="grid2"><button class="btn ghost" id="sBk">Back-up maken</button><button class="btn ghost" id="sRs">Back-up terugzetten</button></div>
+    <div class="meta" style="margin-bottom:8px">${esc(est)}${persisted ? " · beschermd tegen opruimen" : ""}</div>
+    <button class="btn ghost block" id="sBk">Back-up</button>
     <div class="actions"><button class="btn" id="sOk">Opslaan</button></div>
     <div class="meta" style="margin-top:14px;text-align:center">Veldwerk v1.0</div>`, () => {
     let theme = st.theme;
     $$("#sTh button").forEach(b => b.onclick = () => { theme = b.dataset.v; $$("#sTh button").forEach(x => x.classList.toggle("on", x === b)); S.settings.theme = theme; applyTheme(); });
-    $("#sBk").onclick = backup;
-    $("#sRs").onclick = () => { $("#restoreIn").value = ""; $("#restoreIn").click(); };
+    $("#sBk").onclick = openBackup;
     $("#sOk").onclick = () => { S.settings = Object.assign(st, { theme, radius: Math.max(20, +$("#sR").value || 150), round: $("#sRd").checked, ttMail: $("#sTT").value.trim() }); applyTheme(); save(); closeSheet(); render(); };
   });
 }
@@ -1215,7 +1194,7 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   const d = a.dataset, act = d.act;
   const H = {
-    back: goBack, close: closeSheet, settings: settingsSheet, export: () => exportSheet(view.name === "project" ? { pid: view.id } : {}),
+    back: goBack, close: closeSheet, search: () => go("zoeken", { q: "" }), backup: openBackup, settings: settingsSheet, export: () => exportSheet(view.name === "project" ? { pid: view.id } : {}),
     pin: doPin, laptop: laptopSheet, switch: switchSheet, depart: departSheet,
     stoptravel: () => { S.travel = null; save(); render(); toast("Reistijd gestopt"); },
     newnote: () => { const r = running(); const m = d.mid ? M(d.mid) : null; noteSheet(newNote({ pids: d.pid ? [d.pid] : m ? [...m.pids] : r ? [r.pid] : [], mids: m ? [m.id] : [] })); },
@@ -1265,7 +1244,7 @@ async function copyText(t, msg) {
 
 /* =================== Start =================== */
 (async function init() {
-  try { await DB.open(); const st = await DB.get("state"); if (st) { S = Object.assign(DEFAULT(), st); S.settings = Object.assign(DEFAULT().settings, st.settings || {}); } }
+  try { await DB.open(); try { await herstelStart(); } catch (e) { toast("Het terugzetten is nog niet af. Open Veldwerk opnieuw."); } const st = await DB.get("state"); if (st) { S = Object.assign(DEFAULT(), st); S.settings = Object.assign(DEFAULT().settings, st.settings || {}); } }
   catch (e) { toast("Opslag niet beschikbaar – gegevens worden niet bewaard"); }
   window.VW_READY = true;
   applyTheme();
@@ -1280,6 +1259,7 @@ async function copyText(t, msg) {
 <script src="app3.js"></script>
 <script src="app4.js"></script>
 <script src="app5.js"></script>
+<script src="app6.js"></script>
 <script src="native.js"></script>
 </body>
 </html>
