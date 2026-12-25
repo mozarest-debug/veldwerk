@@ -157,22 +157,36 @@
     try {
       const l = await V.clippyWo(); if (!l || !l.url || !l.key) return;
       const r = await piVraag(l.url + "?key=" + encodeURIComponent(l.key), { ms: 60000 }); if (r.status !== 200) return; // zie app6.js
-      const j = r.data; if (j && Array.isArray(j.list) && j.list.length) { localStorage.setItem(WK, JSON.stringify({ at: Date.now(), list: j.list })); fillList(); }
+      const j = r.data; if (j && Array.isArray(j.list) && j.list.length) { localStorage.setItem(WK, JSON.stringify({ at: Date.now(), list: j.list })); }
     } catch (e) { }
   }
-  function fillList() {
-    const c = woCache(); if (!c) return;
-    let dl = document.getElementById("vwWoList");
-    if (!dl) { dl = document.createElement("datalist"); dl.id = "vwWoList"; document.body.appendChild(dl); }
-    dl.innerHTML = c.list.map(w => `<option value="${esc(w.nr)}">${esc(w.oms || "")}</option>`).join("");
-  }
+  /* Eigen lijst onder het veld: zoekt op nummer en op omschrijving, hooguit 5 regels. De lijst van Android zelf
+     (datalist) lag door het scherm heen en paste niet bij de stijl. */
   const NAME_OF = { pNr: "pNm", eNr: "eNm" };
-  document.addEventListener("focusin", e => { const t = e.target; if (t && NAME_OF[t.id] && woCache()) { if (!document.getElementById("vwWoList")) fillList(); t.setAttribute("list", "vwWoList"); } });
+  const woEl = () => document.getElementById("woSug"), woWeg = () => { const e = woEl(); if (e) e.remove(); };
+  const woOms = (t, w) => { const nm = document.getElementById(NAME_OF[t.id]); if (nm && (!nm.value.trim() || nm.value === nm.dataset.auto)) { nm.value = w.oms || ""; nm.dataset.auto = nm.value; } };
+  function woZoek(q) {
+    const c = woCache(), w = norm(q).split(/\s+/).filter(Boolean); if (!c || !w.length) return { w, hits: [] };
+    const nq = norm(q).trim(), hits = [];
+    for (const x of c.list) { const nr = norm(x.nr), oms = norm(x.oms), all = nr + " " + oms; if (w.every(k => all.includes(k))) hits.push({ x, s: nr.startsWith(nq) ? 0 : nr.includes(nq) ? 1 : 2 }); }
+    return { w, hits: hits.sort((a, b) => a.s - b.s || a.x.nr.localeCompare(b.x.nr)) };
+  }
+  function woToon(t) {
+    woWeg(); const { w, hits } = woZoek(t.value), v = t.value.trim().toUpperCase();
+    if (!hits.length || (hits.length === 1 && hits[0].x.nr.toUpperCase() === v)) return;
+    const d = document.createElement("div"); d.id = "woSug"; d.className = "card list";
+    d.innerHTML = hits.slice(0, 5).map((h, i) => `<button type="button" class="lrow" data-i="${i}"><span class="tx"><b>${hl(h.x.nr, w)}</b>${h.x.oms ? `<small>${hl(h.x.oms, w)}</small>` : ""}</span></button>`).join("") + (hits.length > 5 ? `<div class="meta">Nog ${hits.length - 5}: typ verder</div>` : "");
+    (t.closest(".pair") || t).after(d);
+    d.onpointerdown = e => e.preventDefault(); // veld houdt de focus, anders verdwijnt de lijst vóór de tik
+    d.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const x = hits[+b.dataset.i].x; t.value = x.nr; woOms(t, x); woWeg(); t.blur(); });
+  }
+  document.addEventListener("focusin", e => { const t = e.target; if (t && NAME_OF[t.id] && woCache()) { t.autocomplete = "off"; woToon(t); } });
+  document.addEventListener("focusout", e => { if (e.target && NAME_OF[e.target.id]) woWeg(); });
   document.addEventListener("input", e => {
     const t = e.target; if (!t || !NAME_OF[t.id]) return;
     const c = woCache(); if (!c) return;
-    const w = c.list.find(x => x.nr.toUpperCase() === t.value.trim().toUpperCase()); if (!w) return;
-    const nm = document.getElementById(NAME_OF[t.id]); if (nm && !nm.value.trim()) nm.value = w.oms || "";
+    const w = c.list.find(x => x.nr.toUpperCase() === t.value.trim().toUpperCase()); if (w) woOms(t, w);
+    woToon(t);
   });
   window.vwWoReload = () => loadWo(true);
 

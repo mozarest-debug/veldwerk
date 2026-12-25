@@ -134,7 +134,7 @@ textarea{resize:vertical;line-height:1.45}
 .actions{display:flex;gap:8px;margin-top:16px}
 .actions>*{flex:1}
 .check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
-.check input{width:20px;height:20px;accent-color:var(--accent)}
+.check input{width:20px;height:20px;accent-color:var(--accent);flex:none}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-weight:700;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
 .viewer img{width:100%;border-radius:12px;display:block}
@@ -249,6 +249,7 @@ function save() { clearTimeout(saveT); saveT = setTimeout(() => DB.set("state", 
 function applyTheme() {
   document.documentElement.dataset.theme = S.settings.theme || "auto";
   const dark = S.settings.theme === "dark" || (S.settings.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.style.colorScheme = dark ? "dark" : "light"; // ook vakjes, datumkiezers en keuzelijsten van het systeem
   $$('meta[name="theme-color"]').forEach(m => m.setAttribute("content", dark ? "#1D1B19" : "#F6F2EC"));
 }
 
