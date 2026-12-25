@@ -177,6 +177,7 @@
     const d = document.createElement("div"); d.id = "woSug"; d.className = "card list";
     d.innerHTML = hits.slice(0, 5).map((h, i) => `<button type="button" class="lrow" data-i="${i}"><span class="tx"><b>${hl(h.x.nr, w)}</b>${h.x.oms ? `<small>${hl(h.x.oms, w)}</small>` : ""}</span></button>`).join("") + (hits.length > 5 ? `<div class="meta">Nog ${hits.length - 5}: typ verder</div>` : "");
     (t.closest(".pair") || t).after(d);
+    inBeeld();
     d.onpointerdown = e => e.preventDefault(); // veld houdt de focus, anders verdwijnt de lijst vóór de tik
     d.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const x = hits[+b.dataset.i].x; t.value = x.nr; woOms(t, x); woWeg(); t.blur(); });
   }

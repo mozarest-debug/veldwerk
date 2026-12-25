@@ -12,7 +12,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .bkst{display:flex;align-items:center;gap:14px}.bkst i{width:44px;height:44px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.bkst i svg{width:22px;height:22px}.bkst i.old{background:var(--chip);color:var(--ink)}.bkst b{display:block;font-size:18px;font-weight:800}
 .lrow{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 0;border:0;border-bottom:1px dashed var(--line);background:none;text-align:left;cursor:pointer}.lrow:last-child{border-bottom:0}.lrow input{width:20px;height:20px;accent-color:var(--accent);flex:none}.lrow>svg{flex:none}.lrow .ic{color:var(--accent);display:flex;flex:none}.lrow .ic svg{width:20px;height:20px}
 .card.list{padding:2px 14px}#woSug{margin:6px 0 0;background:var(--bg)}#woSug .lrow{min-height:48px}#woSug .meta{padding:8px 0;font-size:13px}mark{background:var(--soft);color:var(--softink);border-radius:4px;padding:0 1px}
-#draw{position:fixed;inset:0;z-index:25;background:#1D1B19;color:#F1ECE6;display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+.modal{top:var(--vt,0px);bottom:auto;height:var(--vh,100dvh);box-shadow:0 0 0 100vmax rgba(0,0,0,.42)}.sheet{max-height:calc(var(--vh,100dvh) - max(10px,env(safe-area-inset-top)) - 6px)}
+#draw{position:fixed;top:var(--vt,0px);left:0;right:0;z-index:25;background:#1D1B19;color:#F1ECE6;display:flex;flex-direction:column;height:var(--vh,100dvh);padding-top:env(safe-area-inset-top);box-shadow:0 0 0 100vmax #1D1B19}
 #draw header{display:flex;align-items:center;gap:8px;padding:10px 14px}#draw header h1{flex:1;margin:0;font-size:18px;font-weight:800}
 #draw .iconbtn{background:#272421;border-color:#5A534C;color:#F1ECE6;width:44px;height:44px}#draw .iconbtn[disabled]{opacity:.4}#draw .btn{background:#E8875F;color:#1D1B19}
 #dwS{flex:1;min-height:0;position:relative;overflow:hidden}#dwS img,#dwS canvas{position:absolute;display:block}#dwS canvas{touch-action:none}
@@ -21,6 +22,24 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .dwt{display:flex;gap:6px}.dwt button{flex:1;min-height:56px;border:0;border-radius:12px;background:none;color:#F1ECE6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:700;cursor:pointer}.dwt button.on{background:#F1ECE6;color:#1D1B19}
 .dwi{display:flex;gap:8px}#draw .dwi input{background:#272421;border-color:#5A534C;color:#F1ECE6}
 </style>`);
+/* Met het toetsenbord open wordt alleen het zichtbare deel kleiner, niet de pagina. Vensters passen zich daarom aan het
+   zichtbare deel aan; anders schuift de telefoon ze omhoog en staat het veld onder de klok. */
+(() => {
+  const v = window.visualViewport, st = document.documentElement.style; if (!v) return;
+  const zet = () => {
+    if (v.scale > 1.01 || v.height > innerHeight - 80) { st.removeProperty("--vt"); st.removeProperty("--vh"); } // ingezoomd of geen toetsenbord
+    else { st.setProperty("--vt", v.offsetTop + "px"); st.setProperty("--vh", v.height + "px"); }
+    inBeeld();
+  };
+  v.addEventListener("resize", zet); v.addEventListener("scroll", zet);
+})();
+/* Houd het veld waarin je typt, met de keuzelijst eronder, in beeld binnen het venster */
+function inBeeld() {
+  const f = document.activeElement; if (!f || !sheet.contains(f) || !/^(INPUT|TEXTAREA)$/.test(f.tagName)) return;
+  const l = document.getElementById("woSug"), s = sheet.getBoundingClientRect(), a = f.getBoundingClientRect(), b = (l || f).getBoundingClientRect();
+  const over = b.bottom + 10 - s.bottom, ruim = a.top - s.top - 30; // 30 = kopje boven het veld
+  if (over > 0) sheet.scrollTop += Math.min(over, Math.max(0, ruim)); else if (ruim < 0) sheet.scrollTop += ruim;
+}
 const cnt = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 
 /* =================== BACK-UP NAAR DE PI =================== */
