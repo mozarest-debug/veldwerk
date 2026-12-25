@@ -156,8 +156,8 @@
     const c = woCache(); if (!force && c && Date.now() - c.at < 12 * 3600e3) return;
     try {
       const l = await V.clippyWo(); if (!l || !l.url || !l.key) return;
-      const r = await fetch(l.url + "?key=" + encodeURIComponent(l.key), { cache: "no-store" }); if (!r.ok) return;
-      const j = await r.json(); if (j && Array.isArray(j.list) && j.list.length) { localStorage.setItem(WK, JSON.stringify({ at: Date.now(), list: j.list })); fillList(); }
+      const r = await piVraag(l.url + "?key=" + encodeURIComponent(l.key), { ms: 60000 }); if (r.status !== 200) return; // zie app6.js
+      const j = r.data; if (j && Array.isArray(j.list) && j.list.length) { localStorage.setItem(WK, JSON.stringify({ at: Date.now(), list: j.list })); fillList(); }
     } catch (e) { }
   }
   function fillList() {
