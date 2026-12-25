@@ -1,10 +1,11 @@
 /* Veldwerk service worker: app werkt ook zonder internet.
-   Verhoog VERSION bij elke nieuwe release. */
-const VERSION = "veldwerk-v1.9.1";
+   Verhoog VERSION bij elke nieuwe release, en het nummer onder Instellingen (app2.js).
+   "no-cache": altijd navragen of er iets nieuws is; GitHub laat bestanden anders 10 minuten staan. */
+const VERSION = "veldwerk-v1.9.2";
 const SHELL = ["./", "./index.html", "./lib.js", "./herstel.js", "./app2.js", "./app3.js", "./app4.js", "./app5.js", "./app6.js", "./native.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "no-cache" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -20,7 +21,7 @@ self.addEventListener("fetch", e => {
   }
   // Eigen bestanden: eerst netwerk (altijd de nieuwste versie), zonder verbinding uit de cache
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then(r => { if (r && r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return r; }).catch(() => caches.match(req)));
+    e.respondWith(fetch(req, { cache: "no-cache" }).then(r => { if (r && r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return r; }).catch(() => caches.match(req)));
     return;
   }
   // Lettertypen: cache, op de achtergrond verversen
