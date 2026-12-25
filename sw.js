@@ -1,7 +1,7 @@
 /* Veldwerk service worker: app werkt ook zonder internet.
    Verhoog VERSION bij elke nieuwe release, en het nummer onder Instellingen (app2.js).
    "no-cache": altijd navragen of er iets nieuws is; GitHub laat bestanden anders 10 minuten staan. */
-const VERSION = "veldwerk-v1.9.2";
+const VERSION = "veldwerk-v1.9.3";
 const SHELL = ["./", "./index.html", "./lib.js", "./herstel.js", "./app2.js", "./app3.js", "./app4.js", "./app5.js", "./app6.js", "./native.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 
 self.addEventListener("install", e => {

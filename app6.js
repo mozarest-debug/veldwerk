@@ -34,25 +34,40 @@ async function bkLink() {
     return bkLinkC = { base: u.origin + "/api/veldwerk/", host: u.host, key: l.key };
   } catch (e) { return null; }
 }
-/* De browser zegt bij elke mislukte verbinding hetzelfde. De werkorderlijst bestaat al sinds Clippy 1.9 en antwoordt ook
-   zonder sleutel (403): daaraan is te zien of de Pi er wel is. bkTech is de regel met details voor het uitzoeken. */
+/* In de Android-app loopt het verkeer naar de Pi via het Android-deel (CapacitorHttp, zit standaard in het jasje).
+   Op Jans telefoon brak het webdeel elke verbinding met de Pi meteen af (25-12-2026). Android geeft ook de echte reden. */
+const natHttp = () => window.VW_NATIVE && Capacitor.Plugins.CapacitorHttp && Capacitor.Plugins.CapacitorHttp.request ? Capacitor.Plugins.CapacitorHttp : null;
 let bkTech = "";
-async function piWaarom(link, path, e, traag, ms) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); let st = "";
-  try { st = (await fetch(link.base.replace("/api/veldwerk/", "/api/wo-lijst"), { cache: "no-store", signal: ac.signal })).status; } catch (x) { st = "geen antwoord"; }
-  clearTimeout(t);
-  bkTech = `${path.split(/[/?]/)[0]} · ${e.name}: ${e.message} · ${(ms / 1000).toFixed(1)} s · werkorderlijst: ${st}`;
-  return typeof st !== "number" ? "De Pi is niet bereikbaar vanuit Veldwerk. Staat Tailscale aan, ook voor Veldwerk?" : traag ? "De Pi antwoordt te langzaam. Probeer het zo nog eens." : "De Pi antwoordt, maar neemt de back-up niet aan. Nodig: Clippy 2.9.0 of nieuwer op de Pi.";
+/* Geeft { status, data }; data = gelezen JSON, of een Blob bij o.blob */
+async function piVraag(url, o = {}) {
+  const N = natHttp(), ms = o.ms || 15000, body = o.json ? JSON.stringify(o.json) : o.body;
+  if (N) {
+    const q = { url, method: o.method || "GET", headers: Object.assign({ "Content-Type": "application/octet-stream" }, o.headers), connectTimeout: Math.min(ms, 15000), readTimeout: ms, responseType: o.blob ? "blob" : "json" };
+    if (body !== undefined) Object.assign(q, { dataType: "file", data: await b64(body instanceof Blob ? body : new Blob([body])) }); // base64, dan komt elke byte precies aan
+    const r = await N.request(q);
+    return { status: r.status, data: o.blob && r.status === 200 ? unb64(r.data, "application/octet-stream") : r.data };
+  }
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, { method: o.method || "GET", headers: Object.assign({}, o.headers, o.json ? { "Content-Type": "application/json" } : {}), body, cache: "no-store", signal: ac.signal });
+    let data = null; if (o.blob && r.ok) data = await r.blob(); else try { data = await r.json(); } catch (e) { if (r.ok) throw e; }
+    return { status: r.status, data };
+  } catch (e) { throw ac.signal.aborted ? Object.assign(new Error("te lang geen antwoord"), { code: "SocketTimeoutException" }) : e; }
+  finally { clearTimeout(t); }
+}
+function piWaarom(e) {
+  const c = e.code || "";
+  return /UnknownHost/.test(c) ? "Veldwerk kan het adres van de Pi niet vinden. Staat Tailscale aan, en is Veldwerk daar niet uitgesloten (App-based split tunneling)?"
+    : /Timeout/.test(c) ? "De Pi antwoordt te langzaam of niet. Staat Tailscale aan?"
+    : /SSL|Cert/.test(c) ? "De beveiligde verbinding met de Pi lukt niet." : "De Pi is niet bereikbaar vanuit Veldwerk. Staat Tailscale aan?";
 }
 async function pi(link, path, o = {}) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), o.ms || 15000), t0 = Date.now(); bkTech = "";
-  try {
-    const r = await fetch(link.base + path, { method: o.method || "GET", headers: Object.assign({ "X-Veldwerk-Key": link.key }, o.json ? { "Content-Type": "application/json" } : {}), body: o.json ? JSON.stringify(o.json) : o.body, cache: "no-store", signal: ac.signal });
-    if (r.ok) return o.blob ? await r.blob() : await r.json();
-    let m = ""; try { m = (await r.json()).error; } catch (e) { }
-    throw Object.assign(new Error(r.status === 404 && !m.includes("gevonden") ? "Werk eerst Clippy op de Pi bij" : r.status === 403 ? "De Pi weigert de sleutel. Open Clippy een keer." : m || "Fout op de Pi (" + r.status + ")"), { pi: r.status });
-  } catch (e) { if (e.pi) throw e; throw new Error(await piWaarom(link, path, e, ac.signal.aborted, Date.now() - t0)); }
-  finally { clearTimeout(t); }
+  const t0 = Date.now(); bkTech = ""; let r;
+  try { r = await piVraag(link.base + path, Object.assign({}, o, { headers: { "X-Veldwerk-Key": link.key } })); }
+  catch (e) { bkTech = `${path.split(/[/?]/)[0]} · ${natHttp() ? "Android" : "web"} · ${e.code || e.name}: ${e.message} · ${((Date.now() - t0) / 1000).toFixed(1)} s`; throw new Error(piWaarom(e)); }
+  if (r.status >= 200 && r.status < 300) return r.data;
+  const m = r.data && r.data.error || "";
+  throw Object.assign(new Error(r.status === 404 && !m.includes("gevonden") ? "Werk eerst Clippy op de Pi bij" : r.status === 403 ? "De Pi weigert de sleutel. Open Clippy een keer." : m || "Fout op de Pi (" + r.status + ")"), { pi: r.status });
 }
 async function bkManifest() {
   const photos = [], state = JSON.parse(JSON.stringify(S));
