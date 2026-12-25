@@ -34,14 +34,24 @@ async function bkLink() {
     return bkLinkC = { base: u.origin + "/api/veldwerk/", host: u.host, key: l.key };
   } catch (e) { return null; }
 }
+/* De browser zegt bij elke mislukte verbinding hetzelfde. De werkorderlijst bestaat al sinds Clippy 1.9 en antwoordt ook
+   zonder sleutel (403): daaraan is te zien of de Pi er wel is. bkTech is de regel met details voor het uitzoeken. */
+let bkTech = "";
+async function piWaarom(link, path, e, traag, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); let st = "";
+  try { st = (await fetch(link.base.replace("/api/veldwerk/", "/api/wo-lijst"), { cache: "no-store", signal: ac.signal })).status; } catch (x) { st = "geen antwoord"; }
+  clearTimeout(t);
+  bkTech = `${path.split(/[/?]/)[0]} · ${e.name}: ${e.message} · ${(ms / 1000).toFixed(1)} s · werkorderlijst: ${st}`;
+  return typeof st !== "number" ? "De Pi is niet bereikbaar vanuit Veldwerk. Staat Tailscale aan, ook voor Veldwerk?" : traag ? "De Pi antwoordt te langzaam. Probeer het zo nog eens." : "De Pi antwoordt, maar neemt de back-up niet aan. Nodig: Clippy 2.9.0 of nieuwer op de Pi.";
+}
 async function pi(link, path, o = {}) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), o.ms || 15000);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), o.ms || 15000), t0 = Date.now(); bkTech = "";
   try {
     const r = await fetch(link.base + path, { method: o.method || "GET", headers: Object.assign({ "X-Veldwerk-Key": link.key }, o.json ? { "Content-Type": "application/json" } : {}), body: o.json ? JSON.stringify(o.json) : o.body, cache: "no-store", signal: ac.signal });
     if (r.ok) return o.blob ? await r.blob() : await r.json();
     let m = ""; try { m = (await r.json()).error; } catch (e) { }
     throw Object.assign(new Error(r.status === 404 && !m.includes("gevonden") ? "Werk eerst Clippy op de Pi bij" : r.status === 403 ? "De Pi weigert de sleutel. Open Clippy een keer." : m || "Fout op de Pi (" + r.status + ")"), { pi: r.status });
-  } catch (e) { throw e.pi ? e : new Error("De Pi is niet bereikbaar. Staat Tailscale aan?"); }
+  } catch (e) { if (e.pi) throw e; throw new Error(await piWaarom(link, path, e, ac.signal.aborted, Date.now() - t0)); }
   finally { clearTimeout(t); }
 }
 async function bkManifest() {
@@ -107,7 +117,7 @@ function rBackup() {
   setTop("Back-up", "Instellingen", { back: true, bare: true });
   const l = bkLinkC;
   const st = BK.at ? `<b>${bkWhen(BK.at)}</b><span class="meta">${BK.where === "pi" ? "Op je Pi" : "Als bestand opgeslagen"}${BK.where === "pi" && BK.wait ? ` · ${cnt(BK.wait, "foto wacht", "foto's wachten")}${BK.wifi && !onWifi() ? " op wifi" : ""}` : ""}</span>` : `<b>Nog geen back-up</b><span class="meta">Alles staat alleen op dit toestel</span>`;
-  let h = `<div class="card"><div class="bkst"><i class="${BK.at && !BK.dirty && !(BK.where === "pi" && BK.wait) ? "" : "old"}">${BK.at ? I.check : I.share}</i><div class="tx">${st}</div></div>${bkBusy ? `<div class="next" style="margin:12px 0 0">${esc(bkBusy)}</div>` : bkErr ? `<div class="next" style="margin:12px 0 0;color:var(--softink)">${esc(bkErr)}</div>` : ""}</div>`;
+  let h = `<div class="card"><div class="bkst"><i class="${BK.at && !BK.dirty && !(BK.where === "pi" && BK.wait) ? "" : "old"}">${BK.at ? I.check : I.share}</i><div class="tx">${st}</div></div>${bkBusy ? `<div class="next" style="margin:12px 0 0">${esc(bkBusy)}</div>` : bkErr ? `<div class="next" style="margin:12px 0 0;color:var(--softink)">${esc(bkErr)}${bkTech ? `<div class="meta" style="margin-top:6px;overflow-wrap:anywhere">${esc(bkTech)}</div>` : ""}</div>` : ""}</div>`;
   if (l) {
     h += `<div class="card list"><label class="lrow"><span class="tx"><b>Automatisch naar je Pi</b><small>${esc(l.host)} · als Veldwerk open is en Tailscale aanstaat</small></span><input type="checkbox" id="bkOn" ${BK.on ? "checked" : ""}></label>
       ${BK.on ? `<label class="lrow"><span class="tx"><b>Foto's alleen via wifi</b><small>De rest gaat altijd mee</small></span><input type="checkbox" id="bkW" ${BK.wifi ? "checked" : ""}></label>` : ""}</div>`;
